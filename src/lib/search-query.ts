@@ -1,5 +1,14 @@
 import type { UserConstraints } from "./schemas";
 
+export function isPresetDecision(constraints: UserConstraints) {
+  const text = constraints.decision;
+  return (
+    (/黑客松|hackathon/iu.test(text) && /六级|考试/u.test(text)) ||
+    /独立开发/u.test(text) ||
+    (/考研|二战/u.test(text) && /就业|求职|秋招|春招/u.test(text))
+  );
+}
+
 export function searchQuery(constraints: UserConstraints) {
   const text = constraints.decision;
   if (/黑客松|hackathon/iu.test(text) && /六级|考试/u.test(text)) return "大学生 黑客松 比赛 六级考试 取舍 亲身经历";

@@ -4,9 +4,9 @@
 
 知乎黑客松 S3「AI × 陪伴与交互」作品。限定大学生与年轻开发者的学习、求职、竞赛、项目选择：填写现实约束，走完三幕，读档看另一条路线的代价，再带走一条现实验证动作。
 
-公开体验：[看山坏结局馆](https://crashroom-kanshan-s3.myworkspace-7330.chatgpt.site) · [GitHub](https://github.com/Tcim1129/crashroom-kanshan-s3)
+公开体验：[看山坏结局馆](http://8.134.197.180/) · [GitHub](https://github.com/Tcim1129/crashroom-kanshan-s3)
 
-138 项自动测试、类型检查、生产构建通过；公网五组流程已记录，包含真实模型和有标识的降级，见 [Gate 3 验收](docs/gate3-review.md)。
+143 项自动测试、类型检查、生产构建通过；已部署至独立国内公网服务器 `http://8.134.197.180/`（Nginx + systemd），见 [Gate 3 验收](docs/gate3-review.md)。
 
 ## 运行
 

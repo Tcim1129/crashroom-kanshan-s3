@@ -4,6 +4,49 @@ import { searchResultSchema, zhihuEvidenceSchema, type SearchResult } from "./sc
 import { selfReportCandidate } from "./search-query";
 
 const endpoint = "https://developer.zhihu.com/api/v1/content/zhihu_search";
+const searchCache = new Map<string, { expiresAt: number; value: SearchResult }>();
+const stopTokens = new Set(["大学生", "亲身经历", "个人经历", "复盘", "取舍", "经历", "还是", "或者", "如何", "怎么", "是否", "应该"]);
+
+function queryTokens(query: string) {
+  return [...new Set(
+    query
+      .normalize("NFKC")
+      .split(/[\s,，。？?、：:；;（）()]+/u)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2 && t.length <= 16 && !stopTokens.has(t)),
+  )].slice(0, 8);
+}
+
+function rankAndTag(items: SearchResult["zhihuEvidence"], query: string) {
+  const tokens = queryTokens(query);
+  const scored = items.map((item, idx) => {
+    const titleLower = item.title.toLowerCase();
+    const excerptLower = item.excerpt.toLowerCase();
+    const matched: string[] = [];
+    let score = 0;
+    for (const token of tokens) {
+      const lower = token.toLowerCase();
+      const inTitle = titleLower.includes(lower);
+      const inExcerpt = excerptLower.includes(lower);
+      if (inTitle || inExcerpt) {
+        score += (inTitle ? 3 : 0) + (inExcerpt ? 1 : 0);
+        if (matched.length < 3) matched.push(token);
+      }
+    }
+    return { item: matched.length ? { ...item, matchTags: matched } : item, score, idx };
+  });
+  scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+  const seenAuthors = new Set<string>();
+  const deduped: SearchResult["zhihuEvidence"] = [];
+  for (const entry of scored) {
+    const authorKey = entry.item.author.trim().toLowerCase();
+    if (seenAuthors.has(authorKey)) continue;
+    seenAuthors.add(authorKey);
+    deduped.push(entry.item);
+    if (deduped.length >= 4) break;
+  }
+  return deduped;
+}
 const itemSchema = z.object({
   Title: z.string().min(1), AuthorName: z.string().min(1),
   ContentText: z.string().min(1), Url: z.string(), ContentID: z.union([z.string(), z.number()]),
@@ -27,6 +70,11 @@ export async function searchZhihu(
     searchResultSchema.parse({ ...base, ...result, durationMs: Math.round(performance.now() - start) });
   if (assessSafety(query).blocked) return finish({ status: "safety_blocked", message: "已暂停推演，未调用知乎。" });
   if (!query.trim() || query.length > 600) return finish({ status: "invalid_response", message: "检索词长度无效。" });
+  if (!options.fetcher && !options.secret) {
+    const cached = searchCache.get(query.trim());
+    if (cached && cached.expiresAt > Date.now()) return structuredClone(cached.value);
+    if (cached) searchCache.delete(query.trim());
+  }
   const secret = options.secret ?? process.env.ZHIHU_ACCESS_SECRET;
   if (!secret?.trim()) return finish({ status: "not_configured", message: "未配置知乎 Access Secret，未执行真实检索。" });
   const timeoutMs = options.timeoutMs ?? Number(process.env.ZHIHU_TIMEOUT_MS || 10000);
@@ -76,12 +124,17 @@ export async function searchZhihu(
       if (evidence.some((prior) => prior.id === candidate.data.id || prior.url === candidate.data.url)) continue;
       evidence.push(candidate.data);
     }
-    const reports = evidence.filter((item) => item.selfReportCandidate).slice(0, 4);
-    return finish({ ...http, upstreamCode, rejectedItems,
+    const reports = rankAndTag(evidence.filter((item) => item.selfReportCandidate), query);
+    const result = finish({ ...http, upstreamCode, rejectedItems,
       status: reports.length ? "ok" : rejectedItems && !evidence.length ? "invalid_response" : "no_match",
       message: reports.length ? "已检索到个人经历摘要线索，真实性与具体相关性仍需核对。" : evidence.length ? "未检索到匹配来源：有相关内容，但缺少可用的个人自述线索。" : "未检索到匹配来源。",
       zhihuEvidence: reports,
     });
+    if (!options.fetcher && !options.secret && result.status === "ok") {
+      if (searchCache.size >= 100) searchCache.delete(searchCache.keys().next().value!);
+      searchCache.set(query.trim(), { expiresAt: Date.now() + 5 * 60 * 1000, value: structuredClone(result) });
+    }
+    return result;
   } catch (error) {
     return finish({ attempted: true,
       status: error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name) ? "timeout" : "upstream_error",

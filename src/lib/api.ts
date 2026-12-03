@@ -1,8 +1,8 @@
 import { ZodError } from "zod";
-import { DomainError, planRequestSchema, reloadRequestSchema, startRequestSchema, stepRequestSchema } from "./contracts";
+import { confirmRequestSchema, DomainError, planRequestSchema, reloadRequestSchema, startRequestSchema, stepRequestSchema } from "./contracts";
 import { assessSafety } from "./safety";
 import { sealSession, verifySession } from "./session";
-import { makeActionPlan, reloadSimulation, startSimulation, stepSimulation, type SimulationDependencies } from "./simulation";
+import { confirmSimulation, makeActionPlanAsync, reloadSimulation, startSimulation, stepSimulation, type SimulationDependencies } from "./simulation";
 
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 function reply(data: unknown, status = 200) { return Response.json(data, { status, headers }); }
@@ -65,13 +65,25 @@ export function createApi(dependencies: SimulationDependencies) {
   return {
     start: handle(async (value, request) => {
       const input = startRequestSchema.parse(value); admit(request);
-      const { state, sourceSearch } = await startSimulation(input.userConstraints, dependencies);
-      return { requestId: input.requestId, envelope: sealSession(state), sourceSearch, generation: state.runs.A.current!.aiAdaptation.kind };
+      const { state, sourceSearch } = await startSimulation(input.userConstraints, dependencies, { prepareOnly: input.prepareOnly });
+      return {
+        requestId: input.requestId,
+        envelope: sealSession(state),
+        sourceSearch,
+        generation: state.runs.A.current?.aiAdaptation.kind ?? "rule_based",
+      };
+    }),
+    confirm: handle(async (value, request) => {
+      const input = confirmRequestSchema.parse(value);
+      const state = verifySession(input.envelope); admit(request);
+      const optionEdits = input.optionA || input.optionB ? { optionA: input.optionA, optionB: input.optionB } : undefined;
+      const activated = await confirmSimulation(state, input.declarations, optionEdits, dependencies);
+      return { requestId: input.requestId, envelope: sealSession(activated) };
     }),
     step: handle(async (value, request) => {
       const input = stepRequestSchema.parse(value);
       const state = verifySession(input.envelope); admit(request);
-      const updated = await stepSimulation(state, input.runId, input.action, dependencies);
+      const updated = await stepSimulation(state, input.runId, input.action, dependencies, input.kanshanReply);
       return { requestId: input.requestId, envelope: sealSession(updated) };
     }),
     reload: handle(async (value, request) => {
@@ -82,7 +94,7 @@ export function createApi(dependencies: SimulationDependencies) {
     plan: handle(async (value, request) => {
       const input = planRequestSchema.parse(value);
       const state = verifySession(input.envelope); admit(request);
-      return { requestId: input.requestId, plan: makeActionPlan(state, input.confirmedStopLoss) };
+      return { requestId: input.requestId, plan: await makeActionPlanAsync(state, input.confirmedStopLoss, dependencies, new Date(), input.targetPremiseId) };
     }),
   };
 }

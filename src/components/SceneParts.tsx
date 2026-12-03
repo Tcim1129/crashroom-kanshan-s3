@@ -1,81 +1,1171 @@
 "use client";
 
-import { useState } from "react";
-import type { ActionPlan, Timeline } from "@/lib/contracts";
+import { useState, type RefObject } from "react";
+import type {
+  ActionPlan,
+  DecisionOptions,
+  PremiseDeclaration,
+  PremiseOrigin,
+  PremiseStatus,
+  RiskPremise,
+  Run,
+  Timeline,
+} from "@/lib/contracts";
 import type { SearchResult } from "@/lib/schemas";
+import { deriveBufferLevel, deriveCostDossier, deriveDualTrackDiff, derivePrerequisiteLedger } from "@/lib/analytics";
 import { exportPlanPng } from "@/lib/export-plan";
+import {
+  actCalendarMilestone,
+  formatBudget,
+  formatDuration,
+  formatShortDate,
+} from "@/lib/horizon";
+import type { FollowUpStatus, PlanReview } from "./useCrashRoom";
 import { Icon } from "./Icons";
 
-export const timeLabel = (value: number) => value < 1 ? `${Math.round(value * 60)} 分钟` : `${Number(value.toFixed(2))} 小时`;
+export type KanshanMood = "opening" | "loading" | "runA" | "rewind" | "lowResource" | "ending" | "plan" | "safety";
 
-export function Kanshan({ compact = false, status = "等你投递一个决定" }: { compact?: boolean; status?: string }) {
-  return <figure className={`kanshan-poster ${compact ? "compact" : ""}`}>
-    <div className="poster-top"><span>CRASHROOM</span><span>放映员 · 刘看山</span></div>
-    <div className="poster-image"><img src="/images/kanshan-official.jpg" width="1280" height="1707" alt="知乎官方刘看山形象，安静地站在银幕前" /></div>
-    <figcaption><span className="poster-caption">{status}</span><span className="poster-stamp">OFFICIAL IP</span></figcaption>
-  </figure>;
+export const timeLabel = (value: number, dailyHours?: number) => formatDuration(value, dailyHours);
+
+export const reviewLabels: Record<FollowUpStatus, string> = {
+  done: "已做这一步",
+  adjusted: "调整了动作",
+  deferred: "暂缓",
+};
+
+export const premiseOriginLabels: Record<PremiseOrigin, string> = {
+  zhihu_excerpt: "知乎摘要线索",
+  ai_hypothesis: "AI 补充假设",
+  rule_baseline: "通用核对项",
+};
+
+export const premiseStatusLabels: Record<PremiseStatus, string> = {
+  applies: "符合我",
+  not_applicable: "不符合",
+  unknown: "还不清楚",
+};
+
+const searchStatusNotes: Record<SearchResult["status"], string> = {
+  ok: "已检索到知乎公开摘要线索",
+  no_match: "未匹配到高度相关的知乎公开帖",
+  not_configured: "当前环境未配置知乎检索密钥",
+  timeout: "知乎检索接口响应超时",
+  auth_error: "知乎检索鉴权未通过",
+  rate_limited: "知乎检索免费余量不足，未发起付费调用",
+  upstream_error: "知乎检索上游服务暂时不可用",
+  invalid_response: "知乎检索返回格式异常",
+  safety_blocked: "安全规则已停止检索",
+};
+
+export type FlowStepStatus = "pending" | "active" | "done" | "skipped";
+
+export function MainFlowBar({
+  statuses,
+  stepHints,
+  clickableSteps,
+  onNavigate,
+}: {
+  statuses: Record<1 | 2 | 3 | 4, FlowStepStatus>;
+  stepHints?: Partial<Record<1 | 2 | 3 | 4, string>>;
+  clickableSteps: Record<1 | 2 | 3 | 4, boolean>;
+  onNavigate: (target: 1 | 2 | 3 | 4) => void;
+}) {
+  const items = [
+    { num: 1 as const, label: "设定决定" },
+    { num: 2 as const, label: "核对前提" },
+    { num: 3 as const, label: "试走与对照" },
+    { num: 4 as const, label: "带走行动" },
+  ];
+  return (
+    <nav className="main-flow-bar" aria-label="体验主线">
+      <ol>
+        {items.map((item) => {
+          const st = statuses[item.num];
+          const clickable = clickableSteps[item.num];
+          const hint = stepHints?.[item.num];
+          const inner = (
+            <>
+              <span>{st === "done" ? <Icon name="check" size={12} /> : item.num}</span>
+              <b>{item.label}</b>
+              {hint && <em className="flow-hint">{hint}</em>}
+            </>
+          );
+          return (
+            <li
+              key={item.num}
+              className={`${st} ${clickable ? "clickable" : ""}`}
+              aria-current={st === "active" ? "step" : undefined}
+            >
+              {clickable ? (
+                <button
+                  type="button"
+                  className="flow-step-btn"
+                  onClick={() => onNavigate(item.num)}
+                  title={item.num === 1 ? "查看本轮已冻结条件" : `切换到${item.label}`}
+                >
+                  {inner}
+                </button>
+              ) : (
+                <div className="flow-step-static">{inner}</div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
 }
 
-export function ResourcePanel({ state }: { state: Timeline }) {
+export function Kanshan({
+  compact = false,
+  mood = "opening",
+  status = "定好你要比较的两边，先演一遍。",
+}: {
+  compact?: boolean;
+  mood?: KanshanMood;
+  status?: string;
+}) {
+  return (
+    <figure className={`kanshan-poster mood-${mood} ${compact ? "compact" : ""}`}>
+      <div className="poster-top">
+        <span className="poster-role">
+          <i />
+          放映员 · 刘看山
+        </span>
+        <span className="poster-stamp">知乎 IP</span>
+      </div>
+      <div className="poster-image">
+        <img
+          src="/images/kanshan-official.jpg"
+          width="1280"
+          height="1707"
+          alt="知乎官方刘看山形象"
+        />
+      </div>
+      <figcaption>
+        <span className="poster-caption">{status}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+export function CompactResourceBar({ state }: { state: Timeline }) {
   const run = state.runs[state.activeRunId]!;
   const original = state.userConstraints;
-  return <section className="resource-panel" aria-label="模拟资源状态">
-    <div className="section-label"><span>手上的余量</span><span className="muted">模拟资源</span></div>
-    <div className="resource-main"><div><span className="resource-name">剩余时间</span><strong>{timeLabel(run.resources.timeHours)}</strong><div className="resource-meter"><i style={{ width: `${run.resources.timeHours / original.timeHours * 100}%` }} /></div></div>
-      <div><span className="resource-name">预算余量</span><strong>¥ {run.resources.budgetCny}</strong><div className="resource-meter"><i style={{ width: `${original.budgetCny ? run.resources.budgetCny / original.budgetCny * 100 : 0}%` }} /></div></div></div>
-    <div className="resource-small"><span><Icon name="check" size={15} /> 退路保留</span><span>{run.resources.preparations.length} 项模拟准备记录</span></div>
-    <details className="conditions"><summary>你填写的现实条件</summary><p>{original.fallback}</p><p>止损底线：{original.stopLoss}</p></details>
-    <p className="tiny muted">模拟消耗不会扣减你的现实资源。</p>
-  </section>;
+  const timePct = original.timeHours > 0 ? Math.max(0, Math.min(100, (run.resources.timeHours / original.timeHours) * 100)) : 0;
+  const budgetPct = original.budgetCny > 0 ? Math.max(0, Math.min(100, (run.resources.budgetCny / original.budgetCny) * 100)) : 0;
+  const bufferLevel = run.resources.bufferLevel ?? deriveBufferLevel(original, run.resources);
+  const squeezed = bufferLevel === "警戒" || run.resources.fallback === "受挤压";
+
+  return (
+    <div className={`compact-resources ${squeezed ? "squeezed" : ""}`} aria-label="当前模拟剩余资源">
+      <div className="cr-item">
+        <span className="cr-label">
+          模拟剩余时间（估算）{original.deadlineDate ? ` · 目标 ${formatShortDate(original.deadlineDate)}` : ""}
+        </span>
+        <strong>{formatDuration(run.resources.timeHours, original.dailyHours)}</strong>
+        <div className={`cr-bar ${timePct <= 25 ? "warn" : ""}`}>
+          <i style={{ width: `${timePct}%` }} />
+        </div>
+      </div>
+      <div className="cr-item">
+        <span className="cr-label">模拟剩余预算（估算）</span>
+        <strong>{formatBudget(run.resources.budgetCny)}</strong>
+        <div className="cr-bar budget">
+          <i style={{ width: `${original.budgetCny > 0 ? budgetPct : 100}%` }} />
+        </div>
+      </div>
+      <div className="cr-status">
+        <span className={`fallback-pill ${squeezed ? "squeezed" : bufferLevel === "收紧" ? "tight" : "safe"}`}>
+          <Icon name={squeezed ? "pause" : "check"} size={13} />
+          {squeezed ? "缓冲警戒 (≤25%)" : bufferLevel === "收紧" ? "缓冲收紧" : "缓冲充裕"}
+        </span>
+      </div>
+    </div>
+  );
 }
 
-export function SourcePanel({ search }: { search: SearchResult | null }) {
-  const evidence = search?.zhihuEvidence || [];
-  return <section className="source-panel" aria-label="知乎经历参考">
-    <div className="section-label"><span>别人的来路</span><span className="zhihu-mark">知</span></div>
-    <p className="source-intro">知乎公开经历线索 · {evidence.length} 条</p>
-    {!evidence.length ? <div className="empty-source"><strong>未检索到匹配来源</strong><p>{search?.message || "本次情景将明确作为无来源模拟。"}</p></div> : evidence.map((source, index) => <details className="source-item" key={source.id}>
-      <summary><span className="source-index">{String(index + 1).padStart(2, "0")}</span><span>{source.author}</span><span className="source-expand">展开</span></summary>
-      <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}<Icon name="external" size={14} /></a>
-      <p className="source-excerpt">{source.excerpt}</p><span className="tiny muted">知乎接口摘要 · 自述真实性未经独立核实</span>
-    </details>)}
-    <p className="tiny muted source-disclaimer">公开个人经历参考，不代表必然发生。摘要不等于原帖全文。</p>
-  </section>;
+/* Stage 2: Light, Grounded Premise Review */
+export function PremiseReviewStage({
+  state,
+  search,
+  busy,
+  headingRef,
+  onConfirm,
+  onBackToEdit,
+}: {
+  state: Timeline;
+  search: SearchResult | null;
+  busy: boolean;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  onConfirm: (declarations: PremiseDeclaration[]) => void;
+  onBackToEdit: () => void;
+}) {
+  const premises = state.premises ?? [];
+  const evidenceMap = new Map(state.zhihuEvidence.map((item) => [item.id, item]));
+  const [declMap, setDeclMap] = useState<Record<string, { userStatus: PremiseStatus; userNote: string }>>(() =>
+    Object.fromEntries(premises.map((p) => [p.id, { userStatus: p.userStatus, userNote: p.userNote ?? "" }])),
+  );
+  const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
+
+  const hasZhihu = state.zhihuEvidence.length > 0;
+  const searchStatusText = search ? searchStatusNotes[search.status] : "当前未获取外部来源";
+
+  function updateStatus(id: string, userStatus: PremiseStatus) {
+    setDeclMap((prev) => ({ ...prev, [id]: { ...prev[id], userStatus } }));
+  }
+
+  function updateNote(id: string, userNote: string) {
+    setDeclMap((prev) => ({ ...prev, [id]: { ...prev[id], userNote } }));
+  }
+
+  function handleSubmit() {
+    const declarations: PremiseDeclaration[] = premises.map((p) => {
+      const entry = declMap[p.id] ?? { userStatus: "unknown" as const, userNote: "" };
+      return {
+        id: p.id,
+        userStatus: entry.userStatus,
+        ...(entry.userNote.trim() ? { userNote: entry.userNote.trim() } : {}),
+      };
+    });
+    onConfirm(declarations);
+  }
+
+  return (
+    <section className="premise-review-stage" aria-label="核对风险前提">
+      <div className="pr-head">
+        <div>
+          <span className="eyebrow">第 2 步 · 核对关键前提</span>
+          <h1 ref={headingRef} tabIndex={-1}>
+            先看清要比较的两边，再标出哪些前提还不确定
+          </h1>
+          <p className="pr-sub">
+            不用读完所有原帖；默认保持「还不清楚」也可以直接开演。提交后将冻结本轮来源与条件，用于同条件对照。
+          </p>
+        </div>
+        <button type="button" className="text-button back-setup-btn" disabled={busy} onClick={onBackToEdit}>
+          <Icon name="back" size={14} />
+          修改方案或条件（重新检索）
+        </button>
+      </div>
+
+      {/* Read-only frozen bilateral sides (R7: semantic edits go back to Stage 1 to re-fetch matching premises!) */}
+      <div className="bilateral-box">
+        <div className="bilateral-head-row">
+          <span className="bilateral-label">本轮已围绕以下两边检索线索并生成前提</span>
+          <button type="button" className="clear-link" disabled={busy} onClick={onBackToEdit}>
+            改写两边方案
+          </button>
+        </div>
+        <div className="bilateral-readonly">
+          <div className="bilateral-side-card a">
+            <em className="side-tag a">方案 A</em>
+            <strong>{state.decisionOptions?.optionA}</strong>
+          </div>
+          <span className="bilateral-vs">VS</span>
+          <div className="bilateral-side-card b">
+            <em className="side-tag b">方案 B</em>
+            <strong>{state.decisionOptions?.optionB}</strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Honest Source Status Strip */}
+      <div className={`source-status-strip ${hasZhihu ? "has-source" : "no-source"}`}>
+        <span className="zhihu-mark">{hasZhihu ? "知" : "!"}</span>
+        <div>
+          <strong>{hasZhihu ? `已检索到 ${state.zhihuEvidence.length} 条知乎公开摘要线索` : searchStatusText}</strong>
+          <small>
+            {hasZhihu
+              ? "下方标有「知乎摘要线索」的前提均可展开核对原摘要与链接；公开自述不代表必然发生在你身上。"
+              : "未构造任何知乎来源。你可以直接以通用/AI 风险假设继续预演，后续不会将其冒充为答主经验。"}
+          </small>
+        </div>
+      </div>
+
+      {/* 2–3 Lean Premise Cards */}
+      <div className="premise-card-list">
+        {premises.map((p, index) => {
+          const entry = declMap[p.id] ?? { userStatus: "unknown" as const, userNote: "" };
+          const src = p.evidenceId ? evidenceMap.get(p.evidenceId) : undefined;
+          const noteOpen = Boolean(openNotes[p.id] || entry.userNote.trim());
+          return (
+            <article key={p.id} className={`premise-card origin-${p.origin}`}>
+              <div className="pc-top">
+                <span className="pc-index">前提 0{index + 1}</span>
+                <span className={`pc-origin ${p.origin}`}>{premiseOriginLabels[p.origin]}</span>
+              </div>
+
+              <h3>{p.statement}</h3>
+              <p className="pc-relevance">关联判断：{p.relevance}</p>
+
+              {src && p.excerptQuote && (
+                <details className="pc-evidence">
+                  <summary>
+                    查看知乎摘要片段（{src.author} · {src.title.replace(/\s*-\s*知乎$/, "")}）
+                  </summary>
+                  <div className="pc-evidence-body">
+                    <blockquote>“{p.excerptQuote}”</blockquote>
+                    <a href={src.url} target="_blank" rel="noopener noreferrer">
+                      打开知乎原帖核对全文
+                      <Icon name="external" size={13} />
+                    </a>
+                  </div>
+                </details>
+              )}
+
+              <div className="pc-declare">
+                <div className="pc-status-group" role="group" aria-label={`前提 ${index + 1} 适用性声明`}>
+                  {(["applies", "not_applicable", "unknown"] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={entry.userStatus === st}
+                      className={`pc-status-btn status-${st} ${entry.userStatus === st ? "active" : ""}`}
+                      onClick={() => updateStatus(p.id, st)}
+                    >
+                      {premiseStatusLabels[st]}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="pc-note-toggle"
+                  disabled={busy}
+                  onClick={() => setOpenNotes((prev) => ({ ...prev, [p.id]: !noteOpen }))}
+                >
+                  {noteOpen ? "收起依据" : "+ 补一句依据（可选）"}
+                </button>
+              </div>
+
+              {noteOpen && (
+                <input
+                  type="text"
+                  className="pc-note-input"
+                  maxLength={160}
+                  value={entry.userNote}
+                  onChange={(e) => updateNote(p.id, e.target.value)}
+                  placeholder="例如：我已经查过比赛截止日 / 还没测过六级真题…"
+                  disabled={busy}
+                />
+              )}
+            </article>
+          );
+        })}
+      </div>
+
+      <div className="pr-footer">
+        <button type="button" className="button button-primary pr-start-btn" disabled={busy} onClick={handleSubmit}>
+          <Icon name="film" size={18} />
+          {busy ? "正在冻结条件并进入第 1 幕…" : hasZhihu ? "按这些条件开始预演 →" : "以无来源假设继续预演 →"}
+        </button>
+        <small>
+          提示：点击「符合 / 不符合」仅代表你的自述判断，不代表系统替你完成现实核实；「还不清楚」的项会进入后续补证清单。
+        </small>
+      </div>
+    </section>
+  );
 }
 
-export function TwinTimeline({ state, onReload }: { state: Timeline; onReload: (run: "A" | "B", act: 1 | 2) => void }) {
-  const a = state.runs.A, b = state.runs.B;
+export function DualTrackMiniRail({ state }: { state: Timeline }) {
+  const a = state.runs.A;
+  const b = state.runs.B;
   if (!b) return null;
-  return <section className="timeline-panel" aria-label="双轨时间线对照">
-    <div className="section-heading"><div><span className="eyebrow">TIMELINE DIFF</span><h2>同一个起点，两种走法。</h2></div><Icon name="rewind" size={26} /></div>
-    <div className="timeline-head"><div><span className="track-mark">A</span><strong>原路线</strong><small>{a.ending ? "已收束" : "已保留"}</small></div><div><span className="track-mark active">B</span><strong>读档路线</strong><small>{b.ending ? "已收束" : "进行中"}</small></div></div>
-    {[0, 1, 2].map((index) => <div className="timeline-row" key={index}>{[a, b].map((run) => {
-      const record = run.history[index];
-      return <div className={`timeline-cell ${run.id === "A" ? "original" : "alternate"}`} key={run.id}>
-        <span className="timeline-act">第 {index + 1} 幕{run.id === "B" && index < (b.forkAct || 1) - 1 ? " · 共同事实" : ""}</span>
-        <p>{record?.choice.text || (run.current?.act === index + 1 ? "停在这里，等你选择。" : "尚未发生")}</p>
-        {record && <p className="timeline-event">{record.frame.aiAdaptation.scene}</p>}
-        {record && <span className="timeline-cost">余量 {timeLabel(record.after.timeHours)} · ¥{record.after.budgetCny}</span>}
-        {index < 2 && (record || run.current?.act === index + 1) && <button className="text-button" onClick={() => onReload(run.id, index + 1 as 1 | 2)}><Icon name="rewind" size={13} />从这里重选</button>}
-      </div>;
-    })}</div>)}
-    {a.ending && b.ending && <div className="timeline-endings">{[a, b].map((run) => <div key={run.id} className={run.id === "A" ? "original" : "alternate"}><span>{run.id === "A" ? "原路线结局" : "读档路线结局"}</span><p>{run.ending!.aiAdaptation.scene}</p><small>{run.ending!.tradeoff}</small></div>)}</div>}
-    {a.ending && b.ending && <div className="timeline-diff"><strong>读档路线{b.resources.timeHours >= a.resources.timeHours ? "多保留" : "多投入"} {timeLabel(Math.abs(b.resources.timeHours - a.resources.timeHours))}，{b.resources.budgetCny >= a.resources.budgetCny ? "多保留" : "多投入"} ¥{Math.abs(b.resources.budgetCny - a.resources.budgetCny)}。</strong><p>{b.ending.tradeoff}</p></div>}
-    <p className="tiny muted">模拟情景，非真实因果预测。不同选择改变投入与机会，不保证改变现实结果。</p>
-  </section>;
+  const currentAct = b.current?.act ?? 4;
+  const daily = state.userConstraints.dailyHours;
+
+  return (
+    <section className="dual-mini-rail" aria-label="A/B 双轨实时进度对照">
+      <div className="rail-row track-a">
+        <span className="rail-label">首次路线 A</span>
+        <div className="rail-nodes">
+          {[0, 1, 2].map((idx) => {
+            const rec = a.history[idx];
+            return (
+              <div key={idx} className={`rail-node ${idx + 1 === currentAct ? "align-now" : ""}`}>
+                <b>{idx + 1}</b>
+                <span>{rec ? rec.choice.text : "未推进"}</span>
+              </div>
+            );
+          })}
+        </div>
+        <span className="rail-end">
+          {a.ending ? `剩 ${formatDuration(a.resources.timeHours, daily)}` : "未走完"}
+        </span>
+      </div>
+      <div className="rail-row track-b">
+        <span className="rail-label rewind">改选路线 B</span>
+        <div className="rail-nodes">
+          {[0, 1, 2].map((idx) => {
+            const rec = b.history[idx];
+            const isNow = idx + 1 === currentAct;
+            const isFork = b.forkAct === idx + 1;
+            const isInherited = Boolean(rec && b.forkAct && idx + 1 < b.forkAct);
+            return (
+              <div
+                key={idx}
+                className={`rail-node ${isNow ? "now" : rec ? (isInherited ? "inherited" : "changed") : "pending"}`}
+              >
+                <b>{idx + 1}</b>
+                <span>
+                  {isNow
+                    ? isFork
+                      ? "正在此处改选…"
+                      : "当前选择中…"
+                    : rec
+                      ? rec.choice.text
+                      : "待推进"}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <span className="rail-end rewind">
+          剩 {formatDuration(b.resources.timeHours, daily)}
+        </span>
+      </div>
+    </section>
+  );
 }
 
-export function PlanCard({ plan, savedNotice }: { plan: ActionPlan; savedNotice?: string | null }) {
-  const [exporting, setExporting] = useState(false), [error, setError] = useState<string | null>(null);
-  async function download() { setExporting(true); setError(null); try { await exportPlanPng(plan); } catch { setError("图片暂未生成，请稍后再试。预案仍保留在这里。"); } finally { setExporting(false); } }
-  return <section className="plan-card" aria-label="现实行动预案卡">
-    <div className="plan-topline"><span>CRASHROOM · 带回现实</span><Icon name="film" size={22} /></div>
-    <h2>现实行动预案</h2><p className="plan-decision">{plan.decision}</p>
-    <div className="plan-block"><span className="plan-label">待补齐的前提</span><ul>{plan.prerequisites.map((item) => <li key={item}>{item}</li>)}</ul></div>
-    <div className="plan-block"><span className="plan-label">我确认的止损底线</span><p>{plan.confirmedStopLoss}</p></div>
-    <div className="plan-block minimum-action"><span className="plan-label">未来 48 小时，只做一件小事</span><p>{plan.minimumAction.text}</p><span className="plan-meta">预留 {plan.minimumAction.timeMinutes} 分钟 · 不增加预算</span></div>
-    <p className="plan-closing">{plan.closing}</p><p className="plan-disclaimer">模拟情景，非真实因果预测。</p>
-    <button className="button button-ink" onClick={download} disabled={exporting}><Icon name="download" size={18} />{exporting ? "正在生成图片…" : "导出 PNG 预案"}</button>
-    {savedNotice && <p className="plan-save">{savedNotice}</p>}{error && <p className="plan-save" role="alert">{error}</p>}
-  </section>;
+export function SourcePanel({
+  search,
+  premises = [],
+  highlightedId = null,
+}: {
+  search: SearchResult | null;
+  premises?: RiskPremise[];
+  highlightedId?: string | null;
+}) {
+  const evidence = search?.zhihuEvidence || [];
+  const premiseByEvidence = new Map(premises.filter((p) => p.evidenceId).map((p) => [p.evidenceId!, p]));
+  const statusNote = search ? searchStatusNotes[search.status] : "本次无外部检索";
+
+  return (
+    <section className="source-panel" aria-label="知乎参考线索">
+      <div className="section-label">
+        <span>知乎公开摘要线索</span>
+        <span className="zhihu-mark">知</span>
+      </div>
+      {!evidence.length ? (
+        <div className="empty-source">
+          <strong>{statusNote}</strong>
+          <p>本次为无来源假设模拟，未构造任何知乎经历。</p>
+        </div>
+      ) : (
+        <div className="source-list">
+          {evidence.map((source) => {
+            const domId = `source-${source.id.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+            const isHighlighted = highlightedId === source.id;
+            const linkedPremise = premiseByEvidence.get(source.id);
+            return (
+              <details
+                id={domId}
+                className={`source-item ${isHighlighted ? "highlighted" : ""}`}
+                key={source.id}
+              >
+                <summary>
+                  <span className="source-title-preview">{source.title.replace(/\s*-\s*知乎$/, "")}</span>
+                  {linkedPremise && (
+                    <p className="source-takeaway-line">
+                      关联前提（{premiseStatusLabels[linkedPremise.userStatus]}）：{linkedPremise.statement}
+                    </p>
+                  )}
+                  <div className="source-summary-foot">
+                    <span>{source.author}</span>
+                    <span className="source-expand" aria-hidden="true" />
+                  </div>
+                </summary>
+                <div className="source-body">
+                  <p className="source-excerpt">{source.excerpt}</p>
+                  <a href={source.url} target="_blank" rel="noopener noreferrer">
+                    打开知乎原帖
+                    <Icon name="external" size={13} />
+                  </a>
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* Target Premise Picker shared between Ending & DualTrackShowcase (R8: honors all-not-applicable!) */
+export function TargetPremisePicker({
+  premises,
+  selectedId,
+  onSelect,
+}: {
+  premises: RiskPremise[];
+  selectedId: string | undefined;
+  onSelect: (id: string | undefined) => void;
+}) {
+  if (!premises.length) return null;
+  const unknowns = premises.filter((p) => p.userStatus === "unknown");
+  const applied = premises.filter((p) => p.userStatus === "applies");
+  const allNotApplicable = unknowns.length === 0 && applied.length === 0;
+  const pool = unknowns.length > 0 ? unknowns : applied;
+
+  if (allNotApplicable) {
+    return (
+      <div className="target-premise-picker all-na" aria-label="本轮前提状态说明">
+        <div className="tpp-head">
+          <strong>你已将本轮所有预设前提标为「不适用」</strong>
+          <span>不会强行把「不适用」项当作未知</span>
+        </div>
+        <p className="tpp-na-copy">
+          直接点击下方按钮将生成一条针对当前决定的通用 0 预算最小核对动作；你也可以展开下方列表，手动挑回其中 1 项重新复核。
+        </p>
+        <details className="tpp-na-reopen">
+          <summary>手动挑回 1 项已标「不适用」的前提重新复核（可选）</summary>
+          <div className="tpp-list">
+            <button
+              type="button"
+              className={`tpp-item ${!selectedId ? "active" : ""}`}
+              onClick={() => onSelect(undefined)}
+            >
+              <span className="tpp-dot" />
+              <div className="tpp-text">
+                <b>不绑定预设前提，直接生成针对本决定的通用小验证</b>
+                <small>默认推荐</small>
+              </div>
+            </button>
+            {premises.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`tpp-item ${selectedId === p.id ? "active" : ""}`}
+                onClick={() => onSelect(p.id)}
+              >
+                <span className="tpp-dot" />
+                <div className="tpp-text">
+                  <b>{p.statement}</b>
+                  <small>{premiseOriginLabels[p.origin]} · 你曾标为「不符合」，点此可重新复核</small>
+                </div>
+              </button>
+            ))}
+          </div>
+        </details>
+      </div>
+    );
+  }
+
+  return (
+    <div className="target-premise-picker" role="radiogroup" aria-label="选择要优先验证的一项前提">
+      <div className="tpp-head">
+        <strong>
+          {unknowns.length > 0
+            ? "选 1 项待确认前提，生成未来 48 小时的补证动作"
+            : "本轮无「还不清楚」项 · 可选 1 项「符合我」的前提留存现实书面/实测记录"}
+        </strong>
+        <span>默认推荐第 1 项，可点选切换</span>
+      </div>
+      <div className="tpp-list">
+        {pool.map((p, idx) => {
+          const active = selectedId ? selectedId === p.id : idx === 0;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={`tpp-item ${active ? "active" : ""}`}
+              onClick={() => onSelect(p.id)}
+            >
+              <span className="tpp-dot" />
+              <div className="tpp-text">
+                <b>{p.statement}</b>
+                <small>
+                  {premiseOriginLabels[p.origin]} · 当前状态：{premiseStatusLabels[p.userStatus]}
+                </small>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function DualTrackShowcase({
+  state,
+  busy,
+  selectedPremiseId,
+  onSelectPremise,
+  onReload,
+  onMakePlan,
+  onInspectConditions,
+}: {
+  state: Timeline;
+  busy: boolean;
+  selectedPremiseId: string | undefined;
+  onSelectPremise: (id: string | undefined) => void;
+  onReload: (run: "A" | "B", act: 1 | 2) => void;
+  onMakePlan: (targetPremiseId?: string) => void;
+  onInspectConditions: () => void;
+}) {
+  const a = state.runs.A;
+  const b = state.runs.B!;
+  const diff = deriveDualTrackDiff(state)!;
+  const uc = state.userConstraints;
+  const initTime = uc.timeHours || 1;
+  const initBudget = uc.budgetCny;
+  const aTimePct = Math.max(0, Math.min(100, (diff.aTimeAtComparable / initTime) * 100));
+  const bTimePct = Math.max(0, Math.min(100, (diff.bTimeAtComparable / initTime) * 100));
+  const aBudgetPct = initBudget > 0 ? Math.max(0, Math.min(100, (diff.aBudgetAtComparable / initBudget) * 100)) : 0;
+  const bBudgetPct = initBudget > 0 ? Math.max(0, Math.min(100, (diff.bBudgetAtComparable / initBudget) * 100)) : 0;
+  const aDossier = deriveCostDossier(state, a);
+  const bDossier = deriveCostDossier(state, b);
+
+  const changedDesc = diff.changedActs.length === 0
+    ? "两条路线选择完全相同，同条件同选择得到相同估算结果"
+    : diff.changedActs.length === 1
+      ? `共改选 1 处（第 ${diff.changedActs[0]} 幕）`
+      : `共改选 ${diff.changedActs.length} 处（第 ${diff.changedActs.join("、")} 幕）· 差异为多处改选综合结果`;
+
+  const rowCount = Math.max(a.history.length, b.history.length);
+
+  return (
+    <section className="dual-showcase" aria-label="同样条件下两条路线的模拟差异">
+      <div className="dual-hero-head">
+        <div>
+          <span className="eyebrow rewind-pill">
+            同条件模拟对照 · {changedDesc}
+          </span>
+          <h2>同样条件下，两条路线的模拟差异</h2>
+        </div>
+        <div className="dual-delta-pill">
+          {diff.bothCompleted ? "终局模拟估算差：" : `前 ${diff.comparableLength} 幕同长度估算差：`}
+          B 线{diff.timeDelta >= 0 ? "多留出" : "多预留"}{" "}
+          <strong>{formatDuration(Math.abs(diff.timeDelta), uc.dailyHours)}</strong>
+          {initBudget > 0 && (
+            <>
+              {" · "}
+              {diff.budgetDelta >= 0 ? "多留出" : "多预留"} <strong>{formatBudget(Math.abs(diff.budgetDelta))}</strong>
+            </>
+          )}
+        </div>
+      </div>
+
+      {!diff.bothCompleted && (
+        <div className="plan-warning" role="status">
+          首次路线 A 当前未走完三幕（仅完成 {a.history.length} 幕），下方仅对双方共同完成的第 1–{diff.comparableLength} 幕进行同长度估算对比，不补造未完成结局。
+        </div>
+      )}
+
+      {/* Compact Outcome & Cost Tradeoff Cards */}
+      <div className="versus-grid">
+        {([
+          { run: a, dossier: aDossier, kind: "original" as const, tag: a.ending ? "首次路线 A" : "首次路线 A（未走完）", timePct: aTimePct, budgetPct: aBudgetPct, compTime: diff.aTimeAtComparable, compBudget: diff.aBudgetAtComparable },
+          { run: b, dossier: bDossier, kind: "alternate" as const, tag: "改选路线 B", timePct: bTimePct, budgetPct: bBudgetPct, compTime: diff.bTimeAtComparable, compBudget: diff.bBudgetAtComparable },
+        ]).map(({ run, dossier, kind, tag, timePct, budgetPct, compTime, compBudget }) => (
+          <article key={run.id} className={`versus-card ${kind}`}>
+            <div className="versus-card-head">
+              <span className={`versus-badge ${kind}`}>{tag}</span>
+              <span className="versus-code">{dossier.archiveCode}</span>
+              <span className={`fallback-pill ${dossier.fallbackSqueezed ? "squeezed" : dossier.bufferLevel === "收紧" ? "tight" : "safe"}`}>
+                {dossier.fallbackSqueezed ? "缓冲警戒" : dossier.bufferLevel === "收紧" ? "缓冲收紧" : "缓冲充裕"}
+              </span>
+            </div>
+
+            <h3>{run.ending ? run.ending.title : `停在第 ${run.history.length} 幕（未走完）`}</h3>
+            <p className="versus-story">
+              {run.ending
+                ? run.ending.tradeoff
+                : "该路线在走完三幕前即发起了读档，仅保留前段选择与资源事实作为对照基线。"}
+            </p>
+
+            <div className="versus-meters">
+              <div className="vm-row">
+                <span>模拟余时</span>
+                <div className="bar-track">
+                  <i className={`bar-fill ${kind === "original" ? "a" : "b"}`} style={{ width: `${timePct}%` }} />
+                </div>
+                <strong>{formatDuration(compTime, uc.dailyHours)}</strong>
+              </div>
+              {initBudget > 0 && (
+                <div className="vm-row">
+                  <span>模拟余款</span>
+                  <div className="bar-track">
+                    <i className={`bar-fill ${kind === "original" ? "a" : "b"}`} style={{ width: `${budgetPct}%` }} />
+                  </div>
+                  <strong>{formatBudget(compBudget)}</strong>
+                </div>
+              )}
+            </div>
+
+            <div className="versus-foot">
+              <span>现实待确认前提：{dossier.uncheckedCount} 项</span>
+              <span>模拟安排核对：{dossier.checkedCount} 次</span>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {/* Synchronized Act-by-Act Horizontal Diff Matrix */}
+      <div className="sync-diff-section" aria-label="逐幕同步对照">
+        <div className="sync-diff-header">
+          <strong>逐幕改选清单（模拟估算）</strong>
+          <span>节约余量也可能意味着少做或错失窗口；多投入也不自动代表坏选择</span>
+        </div>
+        <div className="sync-diff-rows">
+          {Array.from({ length: rowCount }, (_, idx) => {
+            const recA = a.history[idx];
+            const recB = b.history[idx];
+            const isFork = b.forkAct === idx + 1;
+            const isDiff = Boolean(
+              recA && recB
+                ? recA.choice.text !== recB.choice.text || recA.choice.intent !== recB.choice.intent
+                : true,
+            );
+            const milestone = actCalendarMilestone(uc, idx + 1);
+            return (
+              <div key={idx} className={`sync-row ${isFork ? "is-fork" : isDiff ? "is-diff" : ""}`}>
+                <div className="sync-act-meta">
+                  <span className="sync-act-num">第 {idx + 1} 幕</span>
+                  <small>{milestone}</small>
+                  {idx < 2 && a.history.length >= idx + 1 && (
+                    <button
+                      type="button"
+                      className="vp-rewind"
+                      disabled={busy}
+                      onClick={() => onReload("A", (idx + 1) as 1 | 2)}
+                    >
+                      替换 B 线 · 从这幕重选
+                    </button>
+                  )}
+                </div>
+                <div className="sync-pair">
+                  <div className="sync-cell a">
+                    <span className="sync-cell-tag">首次路线 A</span>
+                    <b>{recA ? recA.choice.text : "（A 线未走到本幕）"}</b>
+                    <small>
+                      {recA
+                        ? `估算剩 ${formatDuration(recA.after.timeHours, uc.dailyHours)}${initBudget > 0 ? ` · ${formatBudget(recA.after.budgetCny)}` : ""}`
+                        : "—"}
+                    </small>
+                  </div>
+                  <div className="sync-mid">
+                    <span className={`sync-mid-pill ${isFork ? "fork" : isDiff ? "diff" : "same"}`}>
+                      {isFork ? "★ 首次分叉" : isDiff ? "改选差异" : "同选"}
+                    </span>
+                  </div>
+                  <div className="sync-cell b">
+                    <span className="sync-cell-tag rewind">改选路线 B</span>
+                    <b>{recB ? recB.choice.text : "（B 线未走到本幕）"}</b>
+                    <small>
+                      {recB
+                        ? `估算剩 ${formatDuration(recB.after.timeHours, uc.dailyHours)}${initBudget > 0 ? ` · ${formatBudget(recB.after.budgetCny)}` : ""}`
+                        : "—"}
+                    </small>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Pick 1 Unknown Premise & Confirm Stop-Loss to Generate Action Plan */}
+      <div className="dual-next-box">
+        <TargetPremisePicker
+          premises={state.premises ?? []}
+          selectedId={selectedPremiseId}
+          onSelect={onSelectPremise}
+        />
+        <div className="stoploss-confirm-line">
+          <span>将保留开场底线：</span>
+          <b>{uc.stopLoss}</b>
+        </div>
+        <div className="dual-cta-bar">
+          <button
+            type="button"
+            className="button button-primary dual-main-cta"
+            disabled={busy}
+            onClick={() => onMakePlan(selectedPremiseId)}
+          >
+            <Icon name="check" size={18} />
+            保留这条底线，生成现实验证动作 →
+          </button>
+          <div className="dual-secondary-rewinds">
+            <button type="button" className="text-button" disabled={busy} onClick={onInspectConditions}>
+              <Icon name="sliders" size={14} />
+              查看本轮条件 / 开新局
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function SingleEndingStats({ state, run }: { state: Timeline; run: Run }) {
+  const dossier = deriveCostDossier(state, run);
+  const ledger = derivePrerequisiteLedger(run, state.premises);
+  const daily = state.userConstraints.dailyHours;
+  return (
+    <div className="single-stats">
+      <div className="stat-pills">
+        <span className="stat-pill code">馆藏 {dossier.archiveCode}</span>
+        <span className="stat-pill">
+          估算剩 {formatDuration(run.resources.timeHours, daily)} · {formatBudget(run.resources.budgetCny)}
+        </span>
+        <span className={`stat-pill ${dossier.fallbackSqueezed ? "warn" : "safe"}`}>
+          {dossier.fallbackSqueezed ? "缓冲警戒" : dossier.bufferLevel === "收紧" ? "缓冲收紧" : "缓冲充裕"}
+        </span>
+        <span className="stat-pill">现实待确认前提 {dossier.uncheckedCount} 项</span>
+      </div>
+      <details className="ledger-compact">
+        <summary>展开本路线 3 步记录（模拟消耗不等于现实支出）</summary>
+        <ul>
+          {run.history.map((rec, i) => {
+            const entry = ledger.entries[i];
+            return (
+              <li key={i}>
+                <strong>第 {i + 1} 幕 · {rec.choice.text}</strong>
+                <span>{entry?.status === "checked_in_sim" ? "模拟安排核对（现实仍未知）" : "未安排核对"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+export function PlanCard({
+  plan,
+  premises,
+  busy,
+  headingRef,
+  savedNotice,
+  review,
+  onSwitchPremise,
+  onReview,
+  onBackToDiff,
+}: {
+  plan: ActionPlan;
+  premises?: RiskPremise[];
+  busy?: boolean;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  savedNotice?: string | null;
+  review?: PlanReview;
+  onSwitchPremise?: (premiseId: string) => void;
+  onReview?: (status: FollowUpStatus, note?: string) => void;
+  onBackToDiff?: () => void;
+}) {
+  const [exporting, setExporting] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [findingNote, setFindingNote] = useState(review?.note ?? "");
+
+  async function download() {
+    setExporting(true);
+    setError(null);
+    try {
+      await exportPlanPng(plan);
+    } catch {
+      setError("图片暂未生成，请稍后再试。");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function copyPlainText() {
+    const lines = [
+      `【看山坏结局馆 · 现实验证预案${plan.archiveCode ? ` ${plan.archiveCode}` : ""}】`,
+      `决定：${plan.decision}`,
+      ...(plan.fallbackWarning ? [`提醒：${plan.fallbackWarning}`] : []),
+      "",
+      ...(plan.targetPremiseText ? [`本次优先验证的前提：${plan.targetPremiseText}`] : []),
+      `未来 48 小时最小验证动作（最多 ${plan.minimumAction.timeMinutes} 分钟 · 0 预算）：`,
+      plan.minimumAction.text,
+      ...(plan.expectedRecord ? [`做完后留下记录：${plan.expectedRecord}`] : []),
+      ...(plan.fallbackPlan ? [`做不到时如何收窄：${plan.fallbackPlan}`] : []),
+      "",
+      "本轮待确认前提：",
+      ...plan.prerequisites.map((p, i) => `${i + 1}. ${p}`),
+      "",
+      `确认保留的止损底线：${plan.confirmedStopLoss}`,
+      "",
+      plan.comparison.length > 1 ? "本预案参考了 A/B 双轨模拟差异。" : "本预案基于单线模拟生成（未进行双轨读档）。",
+      plan.closing,
+      "模拟情景，非真实因果预测；模拟消耗不等于现实支出。",
+    ];
+    const text = lines.join("\n");
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.top = "-9999px";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(area);
+        if (!ok) throw new Error("copy failed");
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2200);
+    } catch {
+      setError("当前浏览器禁止自动复制，请直接导出 PNG。");
+    }
+  }
+
+  const switchablePremises = (premises ?? []).filter((p) => p.userStatus === "unknown");
+  const showSwitcher = Boolean(onSwitchPremise && switchablePremises.length > 1);
+  const matchedPremise = plan.targetPremiseId ? premises?.find((p) => p.id === plan.targetPremiseId) : undefined;
+  const targetPrefix = matchedPremise?.userStatus === "applies"
+    ? "针对你自述符合的前提（建议现实留证）："
+    : matchedPremise?.userStatus === "not_applicable"
+      ? "你主动选回重新复核的前提："
+      : "针对待确认前提：";
+
+  return (
+    <section className="plan-card" aria-label="现实验证预案卡">
+      <div className="plan-topline">
+        <span>现实验证预案{plan.archiveCode ? ` · ${plan.archiveCode}` : ""}</span>
+        <div className="plan-topline-right">
+          {onBackToDiff && (
+            <button type="button" className="text-button" onClick={onBackToDiff}>
+              ← 回看对照
+            </button>
+          )}
+          <span className={`generation-label ${plan.generation === "model" ? "model" : "rule_based"}`}>
+            {plan.generation === "model" ? "AI 定制动作" : "规则动作"}
+          </span>
+        </div>
+      </div>
+
+      <h2 ref={headingRef} tabIndex={-1}>
+        带回现实的一步补证动作
+      </h2>
+      <p className="plan-decision">{plan.decision}</p>
+
+      {showSwitcher && (
+        <div className="plan-premise-switcher">
+          <span>切换本次优先验证的前提：</span>
+          <div className="chip-group">
+            {switchablePremises.map((p, idx) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={busy}
+                className={`pick-chip compact ${plan.targetPremiseId === p.id ? "active" : ""}`}
+                onClick={() => onSwitchPremise?.(p.id)}
+              >
+                前提 0{idx + 1}：{p.statement.slice(0, 18)}…
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {plan.fallbackWarning && (
+        <div className="plan-warning" role="status">
+          {plan.fallbackWarning}
+        </div>
+      )}
+
+      <div className="plan-block minimum-action">
+        <span className="plan-label">
+          未来 48 小时最小验证动作
+          {plan.targetPremiseOrigin ? ` · 对应「${premiseOriginLabels[plan.targetPremiseOrigin]}」` : ""}
+        </span>
+        {plan.targetPremiseText && <p className="plan-target-quote">{targetPrefix}{plan.targetPremiseText}</p>}
+        <p>{plan.minimumAction.text}</p>
+        {plan.expectedRecord && (
+          <p className="plan-detail-line">
+            <strong>留下什么记录：</strong>
+            {plan.expectedRecord}
+          </p>
+        )}
+        {plan.fallbackPlan && (
+          <p className="plan-detail-line">
+            <strong>做不到或遇阻时：</strong>
+            {plan.fallbackPlan}
+          </p>
+        )}
+        <span className="plan-meta">
+          最多 {plan.minimumAction.timeMinutes} 分钟 · 0 预算 · 模拟消耗不等于现实支出
+        </span>
+      </div>
+
+      <div className="plan-two-col">
+        <div className="plan-block">
+          <span className="plan-label">本轮待确认前提</span>
+          <ul>
+            {plan.prerequisites.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="plan-block">
+          <span className="plan-label">确认保留的止损底线</span>
+          <p>{plan.confirmedStopLoss}</p>
+          <span className="plan-scope-note">
+            参考范围：{plan.comparison.length > 1 ? "A/B 双轨模拟差异" : "单线推演（未进行双轨读档）"}
+          </span>
+        </div>
+      </div>
+
+      <p className="plan-closing">{plan.closing}</p>
+
+      <div className="plan-actions-row">
+        <button className="button button-ink" onClick={download} disabled={exporting}>
+          <Icon name="download" size={17} />
+          {exporting ? "生成图片中…" : "保存 PNG 卡片"}
+        </button>
+        <button type="button" className="button button-outline" onClick={copyPlainText}>
+          <Icon name="check" size={16} />
+          {copied ? "已复制" : "复制文字"}
+        </button>
+      </div>
+
+      {onReview && (
+        <div className="followup-bar" aria-label="行动回访记录">
+          <div className="followup-head">
+            <span>做完后记录一下（完成这一步不自动等于前提被证实）</span>
+            {review && <small>已记为「{reviewLabels[review.status]}」</small>}
+          </div>
+          <div className="followup-buttons">
+            {(["done", "adjusted", "deferred"] as const).map((status) => (
+              <button
+                key={status}
+                type="button"
+                className={review?.status === status ? "selected" : ""}
+                aria-pressed={review?.status === status}
+                onClick={() => onReview(status, findingNote.trim() || undefined)}
+              >
+                {reviewLabels[status]}
+              </button>
+            ))}
+          </div>
+          <div className="followup-note-row">
+            <input
+              type="text"
+              maxLength={160}
+              value={findingNote}
+              onChange={(e) => setFindingNote(e.target.value)}
+              placeholder="记下你的实际发现：可行 / 发现阻力 / 仍不清楚…"
+            />
+            {review && findingNote.trim() !== (review.note ?? "") && (
+              <button
+                type="button"
+                className="button-mini-primary"
+                onClick={() => onReview(review.status, findingNote.trim())}
+              >
+                保存记录
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {savedNotice && <p className="plan-save">{savedNotice}</p>}
+      {error && (
+        <p className="plan-save" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/* Read-Only Conditions Inspector Modal (Never silently resets!) */
+export function ConditionsInspectorModal({
+  state,
+  onClose,
+  onStartNewSession,
+}: {
+  state: Timeline;
+  onClose: () => void;
+  onStartNewSession: () => void;
+}) {
+  const uc = state.userConstraints;
+  const opts = state.decisionOptions;
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <section
+        className="library-dialog inspector-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="查看本轮已冻结条件"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button className="modal-close" aria-label="关闭条件查看" onClick={onClose}>
+          <Icon name="close" size={18} />
+        </button>
+        <span className="eyebrow">本轮已冻结条件 · 只读</span>
+        <h2>当前预演基线</h2>
+        <p className="inspector-lead">
+          为保证双轨对比在相同条件下进行，当前会话的条件已冻结；直接关闭不会丢失任何进度。
+        </p>
+
+        <dl className="inspector-grid">
+          <div>
+            <dt>纠结决定</dt>
+            <dd>{uc.decision}</dd>
+          </div>
+          {opts && (
+            <div>
+              <dt>对比两边</dt>
+              <dd>
+                <strong>方案 A：</strong>{opts.optionA}
+                <br />
+                <strong>方案 B：</strong>{opts.optionB}
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>初始资源上限</dt>
+            <dd>
+              总计 {formatDuration(uc.timeHours, uc.dailyHours)} · 预算 {formatBudget(uc.budgetCny)}
+              {uc.deadlineDate ? ` · 目标日 ${uc.deadlineDate}` : ""}
+            </dd>
+          </div>
+          <div>
+            <dt>硬底线 / 退路</dt>
+            <dd>{uc.stopLoss}</dd>
+          </div>
+          {uc.supportTags && uc.supportTags.length > 0 && (
+            <div>
+              <dt>补充处境</dt>
+              <dd>{uc.supportTags.join(" · ")}{uc.topConcern ? `（最担心：${uc.topConcern}）` : ""}</dd>
+            </div>
+          )}
+          {state.premises && state.premises.length > 0 && (
+            <div>
+              <dt>本轮前提声明</dt>
+              <dd>
+                <ul className="inspector-premises">
+                  {state.premises.map((p) => (
+                    <li key={p.id}>
+                      <span>[{premiseStatusLabels[p.userStatus]}]</span> {p.statement}
+                      {p.userNote ? `（依据：${p.userNote}）` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        <div className="inspector-actions">
+          <button type="button" className="button button-primary" onClick={onClose}>
+            继续当前预演
+          </button>
+          <button type="button" className="button button-outline danger-outline" onClick={onStartNewSession}>
+            修改条件，开启新一场预演（不沿用当前路线）
+          </button>
+        </div>
+      </section>
+    </div>
+  );
 }

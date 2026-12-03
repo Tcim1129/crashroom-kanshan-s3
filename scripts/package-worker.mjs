@@ -17,11 +17,12 @@ await mkdir(server,{recursive:true});
 const source=`
 import {GET as health} from './src/app/api/health/route.ts';
 import {POST as start} from './src/app/api/sim/start/route.ts';
+import {POST as confirm} from './src/app/api/sim/confirm/route.ts';
 import {POST as step} from './src/app/api/sim/step/route.ts';
 import {POST as reload} from './src/app/api/sim/reload/route.ts';
 import {POST as plan} from './src/app/api/sim/plan/route.ts';
 const assets=${JSON.stringify(assets)}, decoded=new Map();
-const routes={'/api/health':{GET:health},'/api/sim/start':{POST:start},'/api/sim/step':{POST:step},'/api/sim/reload':{POST:reload},'/api/sim/plan':{POST:plan}};
+const routes={'/api/health':{GET:health},'/api/sim/start':{POST:start},'/api/sim/confirm':{POST:confirm},'/api/sim/step':{POST:step},'/api/sim/reload':{POST:reload},'/api/sim/plan':{POST:plan}};
 export default {async fetch(request,env){
  for(const key of ['SIM_SIGNING_SECRET','ZHIHU_ACCESS_SECRET','LLM_BASE_URL','LLM_API_KEY','LLM_MODEL']){if(typeof env[key]==='string')process.env[key]=env[key];else delete process.env[key];}
  const url=new URL(request.url), route=routes[url.pathname];

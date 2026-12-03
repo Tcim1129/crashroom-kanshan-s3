@@ -1,5 +1,5 @@
 import { createApi } from "./api";
-import { generateNarrative } from "./model";
+import { generateActionPlan, generateNarrative, parseCustomAction, refineSearchQuery } from "./model";
 import { remainingFreeQuota } from "./quota";
 import { searchZhihu } from "./zhihu";
 
@@ -9,4 +9,7 @@ export const simulationApi = createApi({
     return searchZhihu(query);
   },
   generate: generateNarrative,
+  refineQuery: refineSearchQuery,
+  parseAction: parseCustomAction,
+  generatePlan: (state, targetPremiseId) => generateActionPlan(state, fetch, targetPremiseId),
 });

@@ -3,10 +3,17 @@ import { z } from "zod";
 export const userConstraintsSchema = z.strictObject({
   decision: z.string().trim().min(1).max(600),
   category: z.enum(["学习", "求职", "竞赛", "项目选择"]),
-  timeHours: z.number().positive().max(10000).multipleOf(0.25),
+  timeHours: z.number().positive().max(20000).multipleOf(0.25),
   budgetCny: z.number().int().nonnegative().max(1000000),
   fallback: z.string().trim().min(1).max(300),
   stopLoss: z.string().trim().min(1).max(300),
+  deadlineDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  horizonDays: z.number().int().min(1).max(1825).optional(),
+  dailyHours: z.number().positive().max(16).multipleOf(0.25).optional(),
+  supportTags: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
+  topConcern: z.string().trim().min(1).max(60).optional(),
+  optionA: z.string().trim().min(1).max(120).optional(),
+  optionB: z.string().trim().min(1).max(120).optional(),
 });
 export type UserConstraints = z.infer<typeof userConstraintsSchema>;
 
@@ -26,6 +33,7 @@ export const zhihuEvidenceSchema = z.strictObject({
   excerptKind: z.literal("provider_search_excerpt"),
   selfReportCandidate: z.boolean(),
   disclaimer: z.literal("公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"),
+  matchTags: z.array(z.string().min(1).max(24)).max(3).optional(),
 });
 export type ZhihuEvidence = z.infer<typeof zhihuEvidenceSchema>;
 
@@ -47,6 +55,7 @@ export const resourceStateSchema = z.strictObject({
   budgetCny: z.number().int().nonnegative(),
   preparations: z.array(z.string()),
   fallback: z.enum(["保留", "受挤压"]),
+  bufferLevel: z.enum(["充裕", "收紧", "警戒"]).optional(),
 });
 export type ResourceState = z.infer<typeof resourceStateSchema>;
 

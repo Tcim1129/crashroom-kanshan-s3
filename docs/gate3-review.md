@@ -4,9 +4,9 @@
 
 ## 公网和源码
 
-- 公开 Demo：https://crashroom-kanshan-s3.myworkspace-7330.chatgpt.site
+- 公开 Demo：http://8.134.197.180/
 - 公开代码：https://github.com/Tcim1129/crashroom-kanshan-s3
-- 平台：ChatGPT Sites，服务端 Worker + Next.js 构建的首页与资源，直接使用相同 App Router route 处理器。
+- 平台：国内独立云服务器（Ubuntu + Nginx 80 端口反代 + systemd `crashroom-s3.service` 运行 Next.js 16.5 standalone；原 `chatgpt.site` 预演记录保留于历史日志）。
 - 本地检查与最终发布版本以 `logs/verification/`、`logs/gate3/deployment.json` 为准。
 - 原始上线版本源提交：`0cf7634c04818b16042f05b59d5874431534ae7a`；后续叙事底线修复单独留存发布记录。
 

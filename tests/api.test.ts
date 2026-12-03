@@ -19,7 +19,7 @@ describe("API 入口与闭环", () => {
     const search = vi.fn().mockResolvedValue(noSources);
     const generate = vi.fn().mockResolvedValue(narrative);
     const api = createApi({ search, generate });
-    for (const handler of [api.start, api.step, api.reload, api.plan]) {
+    for (const handler of [api.start, api.confirm, api.step, api.reload, api.plan]) {
       const response = await handler(request({ requestId: "safety", text: input }));
       expect(response.status).toBe(422);
       expect((await response.json()).kind).toBe("safety");
@@ -116,5 +116,131 @@ describe("API 入口与闭环", () => {
     expect((await api.start(sameOrigin)).status).toBe(200);
     const foreignOrigin = new Request("http://localhost/api/sim/start", { method: "POST", headers: { Host: "127.0.0.1:3028", Origin: "https://unrelated.example" }, body: data });
     expect((await api.start(foreignOrigin)).status).toBe(403);
+  });
+
+  it("支持可选 AI 语义解析自由行动与 AI 定制终局预案，同时保持安全与预算硬底线", async () => {
+    const parseAction = vi.fn().mockResolvedValue({ intent: "verify" as const });
+    const generatePlan = vi.fn().mockResolvedValue({
+      prerequisites: ["确认核心接口在公网环境可用", "明确六级每天最低复习时段"],
+      minimumActionText: "今晚先用 20 分钟跑通一次最小接口冒烟，再决定是否追加投入。",
+      closing: "A 与 B 两条路线的取舍已经清楚，下一步由你决定。",
+    });
+    const api = createApi({ search: vi.fn().mockResolvedValue(noSources), generate: vi.fn().mockResolvedValue(narrative), parseAction, generatePlan });
+    const started = await (await api.start(request({ requestId: "ai-start", userConstraints: initial }))).json();
+    let envelope = started.envelope;
+
+    // Natural phrasing not in narrow regex triggers parseAction and succeeds
+    const customStep = await api.step(request({ requestId: "ai-step-1", envelope, runId: "A", action: { text: "先约往届参赛学长吃顿饭摸清评审重点" } }));
+    expect(customStep.status).toBe(200);
+    expect(parseAction).toHaveBeenCalledTimes(1);
+    envelope = (await customStep.json()).envelope;
+
+    // Budget breach still blocked BEFORE parseAction
+    const cheatStep = await api.step(request({ requestId: "ai-cheat", envelope, runId: "A", action: { text: "花一万元请外包约人做完" } }));
+    expect(cheatStep.status).toBe(422);
+    expect(parseAction).toHaveBeenCalledTimes(1);
+
+    // Finish Run A and verify AI-customized action plan
+    envelope = (await (await api.step(request({ requestId: "ai-step-2", envelope, runId: "A", action: { choiceId: "focus" } }))).json()).envelope;
+    envelope = (await (await api.step(request({ requestId: "ai-step-3", envelope, runId: "A", action: { choiceId: "pause" } }))).json()).envelope;
+    const planRes = await api.plan(request({ requestId: "ai-plan", envelope, confirmedStopLoss: initial.stopLoss }));
+    expect(planRes.status).toBe(200);
+    const planBody = await planRes.json();
+    expect(generatePlan).toHaveBeenCalledTimes(1);
+    expect(planBody.plan.generation).toBe("model");
+    expect(planBody.plan.minimumAction.text).toContain("最小接口冒烟");
+  });
+
+  it("支持两阶段 prepareOnly -> /api/sim/confirm 签名冻结前提，再进入三幕与可追溯预案", async () => {
+    const search = vi.fn().mockResolvedValue(noSources);
+    const generate = vi.fn().mockResolvedValue(narrative);
+    const api = createApi({ search, generate });
+
+    // Step 1: set concrete options at start (Stage 1) so premises match them cleanly
+    const prepRes = await api.start(request({
+      requestId: "prep-1",
+      userConstraints: { ...initial, optionA: "冲刺黑客松最小核心", optionB: "保住六级每天复习时段" },
+      prepareOnly: true,
+    }));
+    expect(prepRes.status).toBe(200);
+    const prep = await prepRes.json();
+    expect(prep.envelope.state.phase).toBe("review_premises");
+    expect(prep.envelope.state.runs.A.current).toBeNull();
+    expect(generate).not.toHaveBeenCalled();
+
+    // Stepping before confirm is rejected cleanly
+    const earlyStep = await api.step(request({ requestId: "early", envelope: prep.envelope, runId: "A", action: { choiceId: "focus" } }));
+    expect(earlyStep.status).toBe(400);
+
+    // F3: Changing option wording/priority at Stage 2 confirm is rejected so stale premises are never mixed with new options!
+    const rewriteRes = await api.confirm(request({
+      requestId: "conf-rewrite",
+      envelope: prep.envelope,
+      declarations: [],
+      optionA: "保住六级每天复习时段",
+    }));
+    expect(rewriteRes.status).toBe(422);
+
+    // Confirm with user declaration & pure punctuation polish passes cleanly
+    const targetId = prep.envelope.state.premises[1].id;
+    const confirmRes = await api.confirm(request({
+      requestId: "conf-1",
+      envelope: prep.envelope,
+      declarations: [{ id: prep.envelope.state.premises[0].id, userStatus: "applies", userNote: "规则已看" }],
+      optionA: "冲刺黑客松最小核心。",
+    }));
+    expect(confirmRes.status).toBe(200);
+    let envelope = (await confirmRes.json()).envelope;
+    expect(envelope.state.phase).toBe("active");
+    expect(envelope.state.decisionOptions.optionA).toContain("冲刺黑客松最小核心");
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(1);
+
+    for (let i = 0; i < 3; i++) {
+      const stepRes = await api.step(request({ requestId: `s-${i}`, envelope, runId: "A", action: { choiceId: "verify" } }));
+      expect(stepRes.status).toBe(200);
+      envelope = (await stepRes.json()).envelope;
+    }
+    const planRes = await api.plan(request({ requestId: "p-1", envelope, confirmedStopLoss: initial.stopLoss, targetPremiseId: targetId }));
+    expect(planRes.status).toBe(200);
+    const plan = (await planRes.json()).plan;
+    expect(plan.targetPremiseId).toBe(targetId);
+    expect(plan.expectedRecord).toBeTruthy();
+  });
+
+  it("R1 回归：不填任何可选依据，真实 JSON 往返 start -> confirm -> step -> reload -> plan 全程验签通过且仍防篡改", async () => {
+    const search = vi.fn().mockResolvedValue(noSources);
+    const generate = vi.fn().mockResolvedValue(narrative);
+    const api = createApi({ search, generate });
+
+    const prepText = await (await api.start(request({ requestId: "r1-prep", userConstraints: initial, prepareOnly: true }))).text();
+    const prep = JSON.parse(prepText);
+    // Simulate exact UI payload: ALL premises declared "unknown" with NO optional userNote!
+    const allEmptyDecls = prep.envelope.state.premises.map((p: { id: string }) => ({ id: p.id, userStatus: "unknown" }));
+    const confRes = await api.confirm(request({ requestId: "r1-conf", envelope: prep.envelope, declarations: allEmptyDecls }));
+    expect(confRes.status).toBe(200);
+    const conf = JSON.parse(await confRes.text());
+
+    // Step 1 immediately after JSON round-trip must return 200 (NOT 401!)
+    const step1Res = await api.step(request({ requestId: "r1-s1", envelope: conf.envelope, runId: "A", action: { choiceId: "focus" } }));
+    expect(step1Res.status).toBe(200);
+    let env = JSON.parse(await step1Res.text()).envelope;
+
+    // Tampered envelope after JSON round-trip is STILL rejected with 401
+    const tampered = structuredClone(env);
+    tampered.state.premises[0].userStatus = "applies";
+    expect((await api.step(request({ requestId: "r1-tamper", envelope: tampered, runId: "A", action: { choiceId: "focus" } }))).status).toBe(401);
+
+    // Continue through Act 2/3, reload B, and generate plan
+    env = JSON.parse(await (await api.step(request({ requestId: "r1-s2", envelope: env, runId: "A", action: { choiceId: "focus_b" } }))).text()).envelope;
+    env = JSON.parse(await (await api.step(request({ requestId: "r1-s3", envelope: env, runId: "A", action: { choiceId: "verify" } }))).text()).envelope;
+    const relRes = await api.reload(request({ requestId: "r1-rel", envelope: env, fromRun: "A", fromAct: 1 }));
+    expect(relRes.status).toBe(200);
+    env = JSON.parse(await relRes.text()).envelope;
+    env = JSON.parse(await (await api.step(request({ requestId: "r1-b1", envelope: env, runId: "B", action: { choiceId: "verify" } }))).text()).envelope;
+    env = JSON.parse(await (await api.step(request({ requestId: "r1-b2", envelope: env, runId: "B", action: { choiceId: "focus_b" } }))).text()).envelope;
+    env = JSON.parse(await (await api.step(request({ requestId: "r1-b3", envelope: env, runId: "B", action: { choiceId: "verify" } }))).text()).envelope;
+    const planRes = await api.plan(request({ requestId: "r1-plan", envelope: env, confirmedStopLoss: initial.stopLoss }));
+    expect(planRes.status).toBe(200);
   });
 });
