@@ -191,6 +191,9 @@ export default function CrashRoom() {
   const room = useCrashRoom();
   const [today, setToday] = useState(DEFAULT_TODAY);
   const [form, setForm] = useState<UserConstraints>(() => buildFromPreset(PRESET_TEMPLATES[0], DEFAULT_TODAY));
+  const [timeInput, setTimeInput] = useState<string>(() => String(PRESET_TEMPLATES[0].timeHours));
+  const [budgetInput, setBudgetInput] = useState<string>(() => String(PRESET_TEMPLATES[0].value.budgetCny));
+  const [dailyInput, setDailyInput] = useState<string>(() => String(PRESET_TEMPLATES[0].dailyHours));
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [freeAction, setFreeAction] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
@@ -342,6 +345,9 @@ export default function CrashRoom() {
   function startNewSessionPreservingForm() {
     if (state) {
       setForm(state.userConstraints);
+      setTimeInput(String(state.userConstraints.timeHours));
+      setBudgetInput(String(state.userConstraints.budgetCny));
+      setDailyInput(String(state.userConstraints.dailyHours ?? 2));
     }
     setInspectorOpen(false);
     setPendingOverwriteReload(null);
@@ -420,8 +426,81 @@ export default function CrashRoom() {
                     : "定好你要比较的两边，先演一遍。");
 
   // --- Stage 1 Form Helpers ---
+  function setTimeHoursDirect(hours: number) {
+    const clean = clampQuarterHours(hours);
+    setForm((prev) => ({ ...prev, timeHours: clean }));
+    setTimeInput(String(clean));
+  }
+
+  function setBudgetDirect(cny: number) {
+    const clean = Math.max(0, Math.min(1000000, Math.round(cny)));
+    setForm((prev) => ({ ...prev, budgetCny: clean }));
+    setBudgetInput(String(clean));
+  }
+
+  function setDailyDirect(hours: number) {
+    const clean = Math.max(0.25, Math.min(16, Math.round(hours * 4) / 4));
+    setForm((prev) => ({ ...prev, dailyHours: clean }));
+    setDailyInput(String(clean));
+  }
+
+  function handleTimeInputChange(raw: string) {
+    if (!/^\d*\.?\d*$/.test(raw)) return;
+    setTimeInput(raw);
+    const parsed = Number(raw);
+    if (raw !== "" && Number.isFinite(parsed) && parsed > 0) {
+      setForm((prev) => ({ ...prev, timeHours: clampQuarterHours(parsed) }));
+    }
+  }
+
+  function handleTimeInputBlur() {
+    const parsed = Number(timeInput);
+    const clean = timeInput.trim() !== "" && Number.isFinite(parsed) && parsed > 0
+      ? clampQuarterHours(parsed)
+      : clampQuarterHours(form.timeHours);
+    setForm((prev) => ({ ...prev, timeHours: clean }));
+    setTimeInput(String(clean));
+  }
+
+  function handleBudgetInputChange(raw: string) {
+    if (!/^\d*$/.test(raw)) return;
+    setBudgetInput(raw);
+    if (raw !== "") {
+      const parsed = Math.max(0, Math.min(1000000, Math.round(Number(raw))));
+      setForm((prev) => ({ ...prev, budgetCny: parsed }));
+    }
+  }
+
+  function handleBudgetInputBlur() {
+    const parsed = budgetInput.trim() === "" ? 0 : Math.max(0, Math.min(1000000, Math.round(Number(budgetInput) || 0)));
+    setForm((prev) => ({ ...prev, budgetCny: parsed }));
+    setBudgetInput(String(parsed));
+  }
+
+  function handleDailyInputChange(raw: string) {
+    if (!/^\d*\.?\d*$/.test(raw)) return;
+    setDailyInput(raw);
+    const parsed = Number(raw);
+    if (raw !== "" && Number.isFinite(parsed) && parsed > 0) {
+      setForm((prev) => ({ ...prev, dailyHours: Math.max(0.25, Math.min(16, Math.round(parsed * 4) / 4)) }));
+    }
+  }
+
+  function handleDailyInputBlur() {
+    const parsed = Number(dailyInput);
+    const clean = dailyInput.trim() !== "" && Number.isFinite(parsed) && parsed > 0
+      ? Math.max(0.25, Math.min(16, Math.round(parsed * 4) / 4))
+      : form.dailyHours ?? 2;
+    setForm((prev) => ({ ...prev, dailyHours: clean }));
+    setDailyInput(String(clean));
+  }
+
   function applyPreset(tpl: PresetTemplate) {
-    setForm(buildFromPreset(tpl, today));
+    const next = buildFromPreset(tpl, today);
+    setForm(next);
+    setTimeInput(String(next.timeHours));
+    setBudgetInput(String(next.budgetCny));
+    setDailyInput(String(next.dailyHours ?? 2));
   }
 
   function clearToCustom() {
@@ -434,6 +513,9 @@ export default function CrashRoom() {
       stopLoss: "不通宵熬夜，不借钱负债。",
       supportTags: ["独自推进", "在读/在职抽空"],
     });
+    setTimeInput("16");
+    setBudgetInput("0");
+    setDailyInput("2");
     setTimeout(() => document.getElementById("decision")?.focus(), 20);
   }
 
@@ -460,10 +542,12 @@ export default function CrashRoom() {
   function applyEstimatedHoursFromDate() {
     const days = form.horizonDays ?? 30;
     const daily = form.dailyHours ?? 2;
+    const est = clampQuarterHours(days * daily);
     setForm((prev) => ({
       ...prev,
-      timeHours: clampQuarterHours(days * daily),
+      timeHours: est,
     }));
+    setTimeInput(String(est));
   }
 
   function togglePairTag(tag: string, pair: [string, string]) {
@@ -500,12 +584,19 @@ export default function CrashRoom() {
 
   function start(event: FormEvent) {
     event.preventDefault();
+    const parsedTime = Number(timeInput);
+    const finalHours = timeInput.trim() !== "" && Number.isFinite(parsedTime) && parsedTime > 0
+      ? clampQuarterHours(parsedTime)
+      : clampQuarterHours(form.timeHours);
+    const finalBudget = budgetInput.trim() === ""
+      ? 0
+      : Math.max(0, Math.min(1000000, Math.round(Number(budgetInput) || 0)));
     const safeStopLoss = form.stopLoss.trim() || "保留原有退路与节奏，不通宵，不借钱。";
     const payload: UserConstraints = {
       decision: form.decision.trim(),
       category: form.category,
-      timeHours: clampQuarterHours(form.timeHours),
-      budgetCny: Math.max(0, Math.min(1000000, Math.round(Number(form.budgetCny) || 0))),
+      timeHours: finalHours,
+      budgetCny: finalBudget,
       fallback: safeStopLoss,
       stopLoss: safeStopLoss,
       ...(form.optionA?.trim() ? { optionA: form.optionA.trim() } : {}),
@@ -517,6 +608,8 @@ export default function CrashRoom() {
       ...(form.topConcern ? { topConcern: form.topConcern } : {}),
     };
     setForm(payload);
+    setTimeInput(String(finalHours));
+    setBudgetInput(String(finalBudget));
     void room.start(payload, true);
   }
 
@@ -809,18 +902,18 @@ export default function CrashRoom() {
                   <div className="wb-section">
                     <div className="core-two-grid">
                       <div className="wb-field">
-                        <label htmlFor="total-hours">2. 本轮可投入总时长（小时）</label>
+                        <label htmlFor="total-hours">2. 本轮可投入总时长（小时，支持自由输入）</label>
                         <div className="quick-num-combo">
                           <div className="mini-num-input wide">
                             <input
                               id="total-hours"
-                              type="number"
-                              min="0.25"
-                              max="20000"
-                              step="0.25"
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="如 16 或 2.5"
                               required
-                              value={form.timeHours}
-                              onChange={(e) => setForm({ ...form, timeHours: clampQuarterHours(Number(e.target.value)) })}
+                              value={timeInput}
+                              onChange={(e) => handleTimeInputChange(e.target.value)}
+                              onBlur={handleTimeInputBlur}
                               disabled={busy}
                             />
                             <span>小时</span>
@@ -832,7 +925,7 @@ export default function CrashRoom() {
                                 key={h}
                                 disabled={busy}
                                 className={`pick-chip compact ${form.timeHours === h ? "active" : ""}`}
-                                onClick={() => setForm({ ...form, timeHours: h })}
+                                onClick={() => setTimeHoursDirect(h)}
                               >
                                 {h}h
                               </button>
@@ -842,24 +935,19 @@ export default function CrashRoom() {
                       </div>
 
                       <div className="wb-field">
-                        <label htmlFor="budget-cny">3. 预算上限（元）</label>
+                        <label htmlFor="budget-cny">3. 预算上限（元，支持任意整数）</label>
                         <div className="quick-num-combo">
                           <div className="mini-num-input wide">
                             <span>¥</span>
                             <input
                               id="budget-cny"
-                              type="number"
-                              min="0"
-                              max="1000000"
-                              step="50"
+                              type="text"
+                              inputMode="numeric"
+                              placeholder="如 0、199 或 3500"
                               required
-                              value={form.budgetCny}
-                              onChange={(e) =>
-                                setForm({
-                                  ...form,
-                                  budgetCny: Math.max(0, Math.min(1000000, Math.round(Number(e.target.value) || 0))),
-                                })
-                              }
+                              value={budgetInput}
+                              onChange={(e) => handleBudgetInputChange(e.target.value)}
+                              onBlur={handleBudgetInputBlur}
                               disabled={busy}
                             />
                             <span>元</span>
@@ -871,7 +959,7 @@ export default function CrashRoom() {
                                 key={b.value}
                                 disabled={busy}
                                 className={`pick-chip compact ${form.budgetCny === b.value ? "active emerald" : ""}`}
-                                onClick={() => setForm({ ...form, budgetCny: b.value })}
+                                onClick={() => setBudgetDirect(b.value)}
                               >
                                 {b.label}
                               </button>
@@ -986,11 +1074,24 @@ export default function CrashRoom() {
                                     key={p.hours}
                                     disabled={busy}
                                     className={`pick-chip compact ${form.dailyHours === p.hours ? "active" : ""}`}
-                                    onClick={() => setForm({ ...form, dailyHours: p.hours })}
+                                    onClick={() => setDailyDirect(p.hours)}
                                   >
                                     {p.label}
                                   </button>
                                 ))}
+                                <div className="mini-num-input">
+                                  <input
+                                    aria-label="自定义每天投入小时数"
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="如 1.5"
+                                    value={dailyInput}
+                                    onChange={(e) => handleDailyInputChange(e.target.value)}
+                                    onBlur={handleDailyInputBlur}
+                                    disabled={busy}
+                                  />
+                                  <span>h/天</span>
+                                </div>
                                 <button
                                   type="button"
                                   className="estimate-fill-btn"
@@ -1431,7 +1532,7 @@ export default function CrashRoom() {
                         value={freeAction}
                         onChange={(event) => setFreeAction(event.target.value)}
                         maxLength={600}
-                        placeholder="或者输入你的具体做法（需写清做什么、可注明时间或预算）"
+                        placeholder="或者自定义你的具体做法、时间与金额（如：用 3 小时和 120 元做最小验证）"
                         disabled={busy}
                       />
                       <button aria-label="提交自己的做法" type="submit" disabled={busy || !freeAction.trim()}>
