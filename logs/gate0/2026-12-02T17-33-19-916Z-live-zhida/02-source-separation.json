@@ -1,0 +1,44 @@
+{
+  "timestamp": "2026-12-02T17:33:19.916Z",
+  "mode": "live-zhida",
+  "status": "FAIL",
+  "localSchemaRejectsMixedFields": true,
+  "model": {
+    "provider": "zhihu_zhida",
+    "model": "zhida-fast-1p5",
+    "attempted": true,
+    "quotaBefore": {
+      "status": "ok",
+      "checkedAt": "2026-12-02T17:33:21.704Z",
+      "quota": {
+        "APIID": "zhida_openai",
+        "TotalQuota": 100,
+        "TotalUsed": 0,
+        "RemainingQuota": 100
+      }
+    },
+    "quotaAfter": {
+      "status": "ok",
+      "checkedAt": "2026-12-02T17:33:27.045Z",
+      "quota": {
+        "APIID": "zhida_openai",
+        "TotalQuota": 100,
+        "TotalUsed": 0,
+        "RemainingQuota": 100
+      }
+    },
+    "aiAdaptation": null,
+    "validation": {
+      "code": "non_json",
+      "characters": 813,
+      "format": "plain",
+      "issues": []
+    },
+    "status": "invalid_response",
+    "message": "直答未返回满足契约的 JSON，未保存或补造情节。",
+    "durationMs": 5638
+  },
+  "separatedOutput": null,
+  "schemaVersion": "gate0-v1",
+  "humanReview": "PENDING"
+}

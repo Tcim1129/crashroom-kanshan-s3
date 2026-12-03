@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-12-02T17:25:39.935Z",
+  "mode": "live",
+  "status": "BLOCKED",
+  "localSchemaRejectsMixedFields": true,
+  "model": {
+    "status": "not_configured",
+    "attempted": false,
+    "message": "未配置完整大模型凭据，未执行真实生成。",
+    "aiAdaptation": null,
+    "durationMs": 0
+  },
+  "separatedOutput": null,
+  "schemaVersion": "gate0-v1",
+  "humanReview": "PENDING"
+}

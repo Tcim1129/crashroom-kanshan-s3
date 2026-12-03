@@ -1,0 +1,217 @@
+{
+  "timestamp": "2026-12-02T17:25:39.935Z",
+  "mode": "live",
+  "status": "BLOCKED",
+  "localStatus": "PASS",
+  "localBranchChecks": {
+    "initialUnchanged": true,
+    "sameInitialConditions": true,
+    "distinctLaterResources": true,
+    "allWithinInitialLimits": true,
+    "deterministicLedger": true,
+    "bothHaveTradeoffs": true
+  },
+  "branches": [
+    {
+      "runId": "A",
+      "kind": "deterministic_gate0_prototype",
+      "userConstraints": {
+        "decision": "4天冲黑客松，还是优先准备9天后的六级考试？",
+        "category": "竞赛",
+        "timeHours": 16,
+        "budgetCny": 500,
+        "fallback": "保留六级考试报名和每天的复习窗口",
+        "stopLoss": "不追加预算，不通宵，核心路径跑不通就缩减功能"
+      },
+      "acts": [
+        {
+          "act": 1,
+          "choice": "优先推进可运行的竞赛原型",
+          "before": {
+            "timeHours": 16,
+            "budgetCny": 500,
+            "preparations": [],
+            "fallback": "保留"
+          },
+          "resourceDelta": {
+            "timeHours": -5,
+            "budgetCny": -150,
+            "preparation": "搭建核心路径",
+            "fallback": "受挤压",
+            "reason": "投入实现与必要测试，挤占了其他准备窗口。"
+          },
+          "after": {
+            "timeHours": 11,
+            "budgetCny": 350,
+            "preparations": [
+              "搭建核心路径"
+            ],
+            "fallback": "受挤压"
+          }
+        },
+        {
+          "act": 2,
+          "choice": "遇到阻力后缩减功能并继续修复",
+          "before": {
+            "timeHours": 11,
+            "budgetCny": 350,
+            "preparations": [
+              "搭建核心路径"
+            ],
+            "fallback": "受挤压"
+          },
+          "resourceDelta": {
+            "timeHours": -4,
+            "budgetCny": -100,
+            "preparation": "删减外围功能",
+            "fallback": "受挤压",
+            "reason": "排查阻力继续消耗可投入时间，也放弃了一部分功能。"
+          },
+          "after": {
+            "timeHours": 7,
+            "budgetCny": 250,
+            "preparations": [
+              "搭建核心路径",
+              "删减外围功能"
+            ],
+            "fallback": "受挤压"
+          }
+        },
+        {
+          "act": 3,
+          "choice": "冻结范围，整理提交与演示",
+          "before": {
+            "timeHours": 7,
+            "budgetCny": 250,
+            "preparations": [
+              "搭建核心路径",
+              "删减外围功能"
+            ],
+            "fallback": "受挤压"
+          },
+          "resourceDelta": {
+            "timeHours": -3,
+            "budgetCny": -50,
+            "preparation": "整理演示证据",
+            "fallback": "受挤压",
+            "reason": "收尾占用最后的准备窗口；能否获得认可仍不确定。"
+          },
+          "after": {
+            "timeHours": 4,
+            "budgetCny": 200,
+            "preparations": [
+              "搭建核心路径",
+              "删减外围功能",
+              "整理演示证据"
+            ],
+            "fallback": "受挤压"
+          }
+        }
+      ],
+      "tradeoff": "争取更完整的作品，但压缩复习和缓冲；评奖结果未知。",
+      "disclaimer": "模拟情景，非真实因果预测"
+    },
+    {
+      "runId": "B",
+      "kind": "deterministic_gate0_prototype",
+      "userConstraints": {
+        "decision": "4天冲黑客松，还是优先准备9天后的六级考试？",
+        "category": "竞赛",
+        "timeHours": 16,
+        "budgetCny": 500,
+        "fallback": "保留六级考试报名和每天的复习窗口",
+        "stopLoss": "不追加预算，不通宵，核心路径跑不通就缩减功能"
+      },
+      "acts": [
+        {
+          "act": 1,
+          "choice": "先验证考试安排与项目最小范围",
+          "before": {
+            "timeHours": 16,
+            "budgetCny": 500,
+            "preparations": [],
+            "fallback": "保留"
+          },
+          "resourceDelta": {
+            "timeHours": -2,
+            "budgetCny": -25,
+            "preparation": "核对时间与门槛",
+            "fallback": "保留",
+            "reason": "先核对前提能保留余量，但推进原型的机会减少。"
+          },
+          "after": {
+            "timeHours": 14,
+            "budgetCny": 475,
+            "preparations": [
+              "核对时间与门槛"
+            ],
+            "fallback": "保留"
+          }
+        },
+        {
+          "act": 2,
+          "choice": "遇到阻力后只保留一个最小验证点",
+          "before": {
+            "timeHours": 14,
+            "budgetCny": 475,
+            "preparations": [
+              "核对时间与门槛"
+            ],
+            "fallback": "保留"
+          },
+          "resourceDelta": {
+            "timeHours": -2,
+            "budgetCny": -50,
+            "preparation": "只验证核心假设",
+            "fallback": "保留",
+            "reason": "减少投入也减少了可展示的内容，无法保证竞争力。"
+          },
+          "after": {
+            "timeHours": 12,
+            "budgetCny": 425,
+            "preparations": [
+              "核对时间与门槛",
+              "只验证核心假设"
+            ],
+            "fallback": "保留"
+          }
+        },
+        {
+          "act": 3,
+          "choice": "按止损底线暂停扩展并回到复习",
+          "before": {
+            "timeHours": 12,
+            "budgetCny": 425,
+            "preparations": [
+              "核对时间与门槛",
+              "只验证核心假设"
+            ],
+            "fallback": "保留"
+          },
+          "resourceDelta": {
+            "timeHours": -1,
+            "budgetCny": -25,
+            "preparation": "记录未验证问题",
+            "fallback": "保留",
+            "reason": "保留了后续准备窗口，同时可能错失作品完善和曝光机会。"
+          },
+          "after": {
+            "timeHours": 11,
+            "budgetCny": 400,
+            "preparations": [
+              "核对时间与门槛",
+              "只验证核心假设",
+              "记录未验证问题"
+            ],
+            "fallback": "保留"
+          }
+        }
+      ],
+      "tradeoff": "保留复习与缓冲，但作品范围与曝光机会减少；考试结果也未知。",
+      "disclaimer": "模拟情景，非真实因果预测"
+    }
+  ],
+  "aiAdaptation": null,
+  "limitation": "本项账本为本地确定性原型，完整 AI 情节缺失时不算真实模型分支验收通过。仅比较从第1幕起的两条路线，任意节点读档与竞态为 Gate 1。",
+  "humanReview": "PENDING"
+}

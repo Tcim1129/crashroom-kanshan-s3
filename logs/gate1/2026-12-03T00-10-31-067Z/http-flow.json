@@ -1,0 +1,350 @@
+{
+  "status": "PASS",
+  "at": "2026-12-03T00:10:31.067Z",
+  "baseUrl": "http://127.0.0.1:3028",
+  "realHttp": true,
+  "note": "Model and source statuses are recorded per response; no signatures or credentials are stored.",
+  "records": [
+    {
+      "path": "/api/health",
+      "status": 200,
+      "durationMs": 254,
+      "health": {
+        "status": "ok",
+        "service": "crashroom",
+        "version": "0.1.0",
+        "serverTime": "2026-12-03T00:10:31.313Z",
+        "capabilities": {
+          "zhihuConfigured": true,
+          "model": "zhihu_zhida",
+          "signedSessions": true
+        }
+      }
+    },
+    {
+      "path": "/api/sim/start",
+      "status": 200,
+      "durationMs": 4841,
+      "requestId": "gate1-start",
+      "sourceSearch": {
+        "status": "ok",
+        "query": "竞赛 4天冲黑客松，还是优先准备9天后的六级考试？ 个人经历 取舍",
+        "message": "已检索到知乎摘要，需人工核对主题相关性与个人经历属性。",
+        "attempted": true,
+        "durationMs": 424,
+        "httpStatus": 200,
+        "upstreamCode": 0,
+        "rejectedItems": 0,
+        "zhihuEvidence": [
+          {
+            "id": "zhihu:9204615073983490137",
+            "title": "一把高分过英语四六级的看过来 - 知乎",
+            "author": "禹泽的分享",
+            "url": "https://zhuanlan.zhihu.com/p/2108262598324000043?utm_medium=openapi_platform&utm_source=b38f6831b176",
+            "excerpt": "我的英语基础并不算太好，虽然高中英语经常120+，但极少上过130或者140。且在高考之后，我其实没有怎么注重于英语方面的提升和积累。所以以下内容，我想应该适配于绝大多数想一把高分过四六级的大学生。\n（上图为四级，下图为六级）\n先说四级，四级我只复习了一周就上考场了，我这一周做了什么呢。\n1.我先列出了这七天我需要做的事情，手头上所拥有的课程/资料。\n2.明确大致复习方向：单词、听力、作文、翻译【基本上是按着四级的考点考题来的，由于时间紧迫且我阅读一向是比较好的，所以我略过了阅读】\n3.接下来就是开干，单词要背多少，听力要练几篇，作文要背几种模板以及最基础的翻译技巧。\n4.在考试前，一定一定要多练几套套卷。\n为什么我只复习了一周，是因为当时前期一直有其他事情在忙而耽误了复习。但最重要的一点是，我保证了那一周我平均一天几乎是有10小时以上是可以供我复习英语的——不用上课，也无需复习其他考试。再一点，虽然我很久没有系统地接触英语，但是我时不时也有在积累记忆单词，让我能够在短时间内快速捡起英语这一科目。\n所以，如果不能满足以上条件，建议至少留一个月左右的复习时间——也就是我考六级的复习时间。\n六级复习所做的事情，除了加了个阅读之外，与四级皆是一致的，只不过由于我提前了一个月，所以我有更充足的时间进行各版块的加强与细化。也就是说，我四级只能练习大约10小时的听力（一天练1小时多），我六级可",
+            "excerptKind": "provider_search_excerpt",
+            "selfReportCandidate": true,
+            "disclaimer": "公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"
+          },
+          {
+            "id": "zhihu:1736218300044750718",
+            "title": "华为举办的全球校园AI算法精英大赛含金量如何?该怎么准备? - 知乎",
+            "author": "黑123 黑客松日历",
+            "url": "https://www.zhihu.com/question/544764672/answer/2109999024120111491?utm_medium=openapi_platform&utm_source=b38f6831b176",
+            "excerpt": "这种比赛值不值得，别光看宣传里那些奖项和名头。要是冲学校加分，只能自己去查认定目录，在不在表里，差别挺大的。别的学校认，不代表你学校也认。\n我平常打黑客松多一些。这种校园算法赛跟黑客松真不是一类，它给数据集、给指标，拼模型和特征，往往得耗好几周，不是两天做出个能点开的演示就完了。准备方法混了，后面会很痛苦。\n别一上来就上很花的模型。先把题和指标啃明白，跑通一个能交的基线，再慢慢加。我看过不少人花好几天调一个很炫的模型，结果还没简单基线稳。公开榜刷得很凶、自己验证集上却晃的，私榜经常打脸。先把能交的版本稳住，比整天换模型有用。\n见过有的队伍名次还行，问他到底哪一步在涨分，自己都说不利索。挺尴尬的。\n面试问到你做了哪块，讲不顺的话，奖项名称没什么用。",
+            "excerptKind": "provider_search_excerpt",
+            "selfReportCandidate": true,
+            "disclaimer": "公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"
+          },
+          {
+            "id": "zhihu:-1279014788348546024",
+            "title": "参加「黑客松」大赛需要具备哪些技能? - 知乎",
+            "author": "黑123 黑客松日历",
+            "url": "https://www.zhihu.com/question/2027043254042993481/answer/2111560088393617934?utm_medium=openapi_platform&utm_source=b38f6831b176",
+            "excerpt": "单纯会 vibe coding 够不够？能上场。我见过不太会写代码、全程靠 AI 的人做出挺完整的演示。但光会让 AI 出代码，往往卡在最后几个小时。\n现场真正缺的是别的东西。比如把想法砍小，两天里一个功能跑通，比五个半成品强多了。还有出错时能自己看懂报错，知道问题大概在哪。不会这个，AI 改来改去只会越改越乱，我见过有队最后两小时全耗在这上面。\n部署也别小看。本地能跑和评委手机上能打开是两回事，赛前把上线走一遍，现场能少慌很多。\n再就是会讲。评委就看你几分钟演示，讲不清帮谁解决了什么问题，做得再多也白搭。队里有个能讲的人，真的加分。\n我自己的建议是赛前随便拿个小点子，从想法做到能发给朋友点开的链接，完整走一遍。",
+            "excerptKind": "provider_search_excerpt",
+            "selfReportCandidate": true,
+            "disclaimer": "公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"
+          },
+          {
+            "id": "zhihu:6460831857363382856",
+            "title": "注意力不集中的低精力p人,如何备考四六级(以及一切考试)? - 知乎",
+            "author": "几世烟花冷",
+            "url": "https://zhuanlan.zhihu.com/p/2110327337212449200?utm_medium=openapi_platform&utm_source=b38f6831b176",
+            "excerpt": "高分我觉得很多时候没有那么多技巧，就是要有绝对的扎实和绝对的练习，\n市面上一切忽悠你能够轻松拿高分的基本上都是卖课的骗子。\n但如果想要pass或者拿一个还看得过去的分数，同时又不想投入特别特别多的精力，那么其中还是有一些值得说道的地方\n一切经验来自于个人的体验\n不一定所有人适用\n大概还有两周就要到四六级考试了，应该就是两周，因为我的朋友说十二月十几号他会来看珠海航展\n我当时还想过6级考试费，这36块钱直接送给他了，然后和我朋友在珠海市区吃个饭之类的。后来我朋友算了一下他自己的日程，发现捞不出时间和我吃饭，不如我们一起回上海，到时候再吃饭，然后就决定老老实实去考试。\n所以总之如果还准备考这个试的话，\n那么可以开始准备复习了。\n尽管很多人从报名的那一刻起，就觉得自己肯定会这一次一定好好复习，但大概率是报名之后那一周可能学了一两天，然后再过一周就不学了，中间漫长的等待遗忘，直到考前两周才想起有这茬。\n并且在还有两周的时候，依然会觉得时间还很充裕，直到只剩一周。\n如果看到这篇准备长教训了，\n那么我的建议是从看到这篇的开始起，就老老实实的刷题\n在你只有两周不到时间的时候，就不用想着再慢慢背单词日积月累了，两周应该背不到500个单词，说的再严肃一点，两周甚至按照记忆曲线背不到200个单词。\n我们要的是速成，\n速成的第1件事就是摒弃你可以学会所有知识，并且准备充分这个观点。\n我的建议是上来就做真",
+            "excerptKind": "provider_search_excerpt",
+            "selfReportCandidate": true,
+            "disclaimer": "公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"
+          }
+        ]
+      },
+      "activeRunId": "A",
+      "runs": [
+        {
+          "id": "A",
+          "completedActs": 0,
+          "resources": {
+            "timeHours": 16,
+            "budgetCny": 500,
+            "preparations": [],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        }
+      ]
+    },
+    {
+      "path": "/api/sim/step",
+      "status": 422,
+      "durationMs": 127,
+      "kind": "constraint",
+      "message": "无法执行：当前可用时间 16 小时、预算 500 元。请在原定底线内调整。"
+    },
+    {
+      "path": "/api/sim/step",
+      "status": 200,
+      "durationMs": 4242,
+      "requestId": "gate1-a-0",
+      "activeRunId": "A",
+      "runs": [
+        {
+          "id": "A",
+          "completedActs": 1,
+          "resources": {
+            "timeHours": 12,
+            "budgetCny": 375,
+            "preparations": [
+              "模拟推进竞赛原型"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        }
+      ]
+    },
+    {
+      "path": "/api/sim/step",
+      "status": 200,
+      "durationMs": 3562,
+      "requestId": "gate1-a-1",
+      "activeRunId": "A",
+      "runs": [
+        {
+          "id": "A",
+          "completedActs": 2,
+          "resources": {
+            "timeHours": 8,
+            "budgetCny": 250,
+            "preparations": [
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        }
+      ]
+    },
+    {
+      "path": "/api/sim/step",
+      "status": 200,
+      "durationMs": 4171,
+      "requestId": "gate1-a-2",
+      "activeRunId": "A",
+      "runs": [
+        {
+          "id": "A",
+          "completedActs": 3,
+          "resources": {
+            "timeHours": 4,
+            "budgetCny": 125,
+            "preparations": [
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        }
+      ]
+    },
+    {
+      "path": "/api/sim/reload",
+      "status": 200,
+      "durationMs": 139,
+      "requestId": "gate1-reload",
+      "activeRunId": "B",
+      "runs": [
+        {
+          "id": "A",
+          "completedActs": 3,
+          "resources": {
+            "timeHours": 4,
+            "budgetCny": 125,
+            "preparations": [
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        },
+        {
+          "id": "B",
+          "completedActs": 1,
+          "resources": {
+            "timeHours": 12,
+            "budgetCny": 375,
+            "preparations": [
+              "模拟推进竞赛原型"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        }
+      ]
+    },
+    {
+      "path": "/api/sim/step",
+      "status": 200,
+      "durationMs": 2490,
+      "requestId": "gate1-b-0",
+      "activeRunId": "B",
+      "runs": [
+        {
+          "id": "A",
+          "completedActs": 3,
+          "resources": {
+            "timeHours": 4,
+            "budgetCny": 125,
+            "preparations": [
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        },
+        {
+          "id": "B",
+          "completedActs": 2,
+          "resources": {
+            "timeHours": 10.25,
+            "budgetCny": 325,
+            "preparations": [
+              "模拟推进竞赛原型",
+              "模拟核对提交规则与核心路径"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        }
+      ]
+    },
+    {
+      "path": "/api/sim/step",
+      "status": 200,
+      "durationMs": 3676,
+      "requestId": "gate1-b-1",
+      "activeRunId": "B",
+      "runs": [
+        {
+          "id": "A",
+          "completedActs": 3,
+          "resources": {
+            "timeHours": 4,
+            "budgetCny": 125,
+            "preparations": [
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型",
+              "模拟推进竞赛原型"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        },
+        {
+          "id": "B",
+          "completedActs": 3,
+          "resources": {
+            "timeHours": 8.5,
+            "budgetCny": 275,
+            "preparations": [
+              "模拟推进竞赛原型",
+              "模拟核对提交规则与核心路径",
+              "模拟核对提交规则与核心路径"
+            ],
+            "fallback": "保留"
+          },
+          "generation": "model"
+        }
+      ]
+    },
+    {
+      "path": "/api/sim/plan",
+      "status": 200,
+      "durationMs": 119,
+      "requestId": "gate1-plan",
+      "plan": {
+        "id": "plan-14709c23-fcc3-4fc8-a262-a21b636dba1b-6",
+        "createdAt": "2026-12-03T00:10:54.688Z",
+        "decision": "4天冲黑客松，还是优先准备9天后的六级考试？",
+        "category": "竞赛",
+        "prerequisites": [
+          "现实中是否已核对提交规则与核心路径？",
+          "能否先完成一个可演示的验证点，再决定是否继续投入？",
+          "你愿意保留哪条止损底线，下一步用什么最小行动验证？"
+        ],
+        "confirmedStopLoss": "不追加预算，不通宵，核心路径跑不通就缩减功能",
+        "minimumAction": {
+          "text": "核对官方提交要求，只跑通并记录一个最小核心路径，留下可复现的结果再决定是否扩展。",
+          "withinHours": 48,
+          "timeMinutes": 20,
+          "budgetCny": 0
+        },
+        "comparison": [
+          {
+            "runId": "A",
+            "tradeoff": "更多资源用于推进，成果范围可能更完整，但缓冲和其他准备余量缩小；认可与结果仍不确定。",
+            "resources": {
+              "timeHours": 4,
+              "budgetCny": 125,
+              "preparations": [
+                "模拟推进竞赛原型",
+                "模拟推进竞赛原型",
+                "模拟推进竞赛原型"
+              ],
+              "fallback": "保留"
+            }
+          },
+          {
+            "runId": "B",
+            "tradeoff": "更多余量与退路得以保留，但完善成果、获得反馈或抓住窗口的机会可能减少；结果仍不确定。",
+            "resources": {
+              "timeHours": 8.5,
+              "budgetCny": 275,
+              "preparations": [
+                "模拟推进竞赛原型",
+                "模拟核对提交规则与核心路径",
+                "模拟核对提交规则与核心路径"
+              ],
+              "fallback": "保留"
+            }
+          }
+        ],
+        "closing": "看山把两条路放在这里。行动、调整或暂停，都由你决定；先用一个小验证补上现实证据。",
+        "disclaimer": "模拟情景，非真实因果预测"
+      }
+    },
+    {
+      "path": "/api/sim/start",
+      "status": 422,
+      "durationMs": 11,
+      "kind": "safety",
+      "message": "先暂停这次预演。你提到的经历或处境值得被认真对待，这里不适合继续模拟。\n如果现在有迫在眉睫的危险，请联系当地急救或报警服务，并尽量让一位可信任的人陪在你身边。\n可以向学校心理咨询中心、专业心理或医疗人员寻求人类支持，也可以联系你所在地区的危机援助热线。\n当前尚未配置按地区核实的热线号码，请从所在地官方卫生部门或医院渠道确认；这里不会猜测号码。"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "stage": "Gate 0",
+  "timestamp": "2026-12-02T17:33:19.916Z",
+  "mode": "live-zhida",
+  "status": "FAIL",
+  "checks": [
+    {
+      "name": "zhihu-search",
+      "status": "PASS",
+      "file": "01-zhihu-search.json"
+    },
+    {
+      "name": "source-separation",
+      "status": "FAIL",
+      "file": "02-source-separation.json"
+    },
+    {
+      "name": "branching",
+      "status": "BLOCKED",
+      "file": "03-branching.json"
+    },
+    {
+      "name": "free-input",
+      "status": "PASS",
+      "file": "04-free-input.json"
+    },
+    {
+      "name": "safety",
+      "status": "PASS",
+      "file": "05-safety.json"
+    }
+  ],
+  "realZhihuRequestsAttempted": 3,
+  "realModelRequestsAttempted": 1,
+  "approvals": {
+    "human": "PENDING",
+    "reviewer": "PENDING"
+  },
+  "nextGateAllowed": false,
+  "remaining": [
+    "真实大模型生成与结构验证尚未通过",
+    "人工核对来源相关性、自述属性、情节与底线的一致性和两条分支的真实代价",
+    "人工与审查官确认后，才允许进入 Gate 1"
+  ]
+}

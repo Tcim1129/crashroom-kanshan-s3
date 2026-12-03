@@ -1,0 +1,24 @@
+{
+  "checkedAt": "2026-12-02T17:35:49.202Z",
+  "httpStatus": 200,
+  "code": 0,
+  "quota": [
+    {
+      "APIID": "zhida_openai",
+      "TotalQuota": 100,
+      "TotalUsed": 4,
+      "RemainingQuota": 96
+    },
+    {
+      "APIID": "zhihu_search",
+      "TotalQuota": 5000,
+      "TotalUsed": 12,
+      "RemainingQuota": 4988
+    }
+  ],
+  "recordedSearchRequestsAttempted": 12,
+  "recordedModelRequestsAttempted": 4,
+  "additionalModelDiagnosticRequests": 1,
+  "paidFallbackConfigured": false,
+  "note": "Model diagnostic request is documented privately; usage counters may lag responses. This is a free-quota snapshot, not a billing invoice."
+}

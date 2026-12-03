@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-12-02T17:22:52.822Z",
+  "mode": "offline",
+  "status": "BLOCKED",
+  "localSchemaRejectsMixedFields": true,
+  "model": {
+    "status": "not_configured",
+    "attempted": false,
+    "aiAdaptation": null,
+    "durationMs": 0,
+    "message": "离线模式未调用模型。"
+  },
+  "separatedOutput": null,
+  "schemaVersion": "gate0-v1",
+  "humanReview": "PENDING"
+}

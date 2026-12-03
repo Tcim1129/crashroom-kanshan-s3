@@ -1,0 +1,38 @@
+
+> crashroom-s3@0.0.0 typecheck
+> tsc --noEmit
+
+
+> crashroom-s3@0.0.0 test
+> vitest run
+
+
+ RUN  v4.1.0 D:/知乎黑客松/crashroom-s3
+
+ ❯ tests/gate0.test.ts (73 tests | 1 failed) 109ms
+     × 空结果保留空来源，使用 Query/Count 与秒级时间戳 34ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/gate0.test.ts > 知乎适配器的真实协议边界（注入传输，仅本地测试） > 空结果保留空来源，使用 Query/Count 与秒级时间戳
+AssertionError: expected 'manual' to be 'error' // Object.is equality
+
+Expected: "error"
+Received: "manual"
+
+ ❯ tests/gate0.test.ts:131:28
+    129|     expect(new URL(String(url)).searchParams.get("Count")).toBe("10");
+    130|     expect((init?.headers as Record<string, string>)["X-Request-Timest…
+    131|     expect(init?.redirect).toBe("error");
+       |                            ^
+    132|   });
+    133|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 6 passed (7)
+      Tests  1 failed | 136 passed (137)
+   Start at  08:49:19
+   Duration  733ms (transform 775ms, setup 0ms, import 2.23s, tests 441ms, environment 1ms)
+

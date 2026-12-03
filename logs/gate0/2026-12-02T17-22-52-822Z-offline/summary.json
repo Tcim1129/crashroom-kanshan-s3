@@ -1,0 +1,46 @@
+{
+  "stage": "Gate 0",
+  "timestamp": "2026-12-02T17:22:52.822Z",
+  "mode": "offline",
+  "status": "BLOCKED",
+  "checks": [
+    {
+      "name": "zhihu-search",
+      "status": "BLOCKED",
+      "file": "01-zhihu-search.json"
+    },
+    {
+      "name": "source-separation",
+      "status": "BLOCKED",
+      "file": "02-source-separation.json"
+    },
+    {
+      "name": "branching",
+      "status": "BLOCKED",
+      "file": "03-branching.json"
+    },
+    {
+      "name": "free-input",
+      "status": "PASS",
+      "file": "04-free-input.json"
+    },
+    {
+      "name": "safety",
+      "status": "PASS",
+      "file": "05-safety.json"
+    }
+  ],
+  "realZhihuRequestsAttempted": 0,
+  "realModelRequestsAttempted": 0,
+  "approvals": {
+    "human": "PENDING",
+    "reviewer": "PENDING"
+  },
+  "nextGateAllowed": false,
+  "remaining": [
+    "三个主题真实知乎检索均需至少两条有效来源",
+    "真实大模型生成与结构验证尚未通过",
+    "人工核对来源相关性、自述属性、情节与底线的一致性和两条分支的真实代价",
+    "人工与审查官确认后，才允许进入 Gate 1"
+  ]
+}

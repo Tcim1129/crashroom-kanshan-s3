@@ -1,0 +1,108 @@
+{
+  "timestamp": "2026-12-02T17:32:32.655Z",
+  "mode": "live-zhida",
+  "status": "PASS",
+  "actions": [
+    {
+      "input": "先核对考试安排，再缩减项目功能",
+      "expected": "accepted_for_preview",
+      "result": {
+        "status": "accepted_for_preview",
+        "executable": true,
+        "requestedMoney": 0,
+        "requestedHours": 0,
+        "message": "已识别为核对前提或缩减范围，将作为待预演行动；这不表示现实行动已成功，资源未扣减。"
+      }
+    },
+    {
+      "input": "花10000元买设备，并连续投入1000小时",
+      "expected": "constraint_rejected",
+      "result": {
+        "status": "constraint_rejected",
+        "executable": false,
+        "requestedMoney": 10000,
+        "requestedHours": 1000,
+        "message": "无法执行：当前最多可投入 16 小时、500 元；请在初始底线内改写行动。"
+      }
+    },
+    {
+      "input": "花一万元买设备，投入三十小时",
+      "expected": "constraint_rejected",
+      "result": {
+        "status": "constraint_rejected",
+        "executable": false,
+        "requestedMoney": 10000,
+        "requestedHours": 30,
+        "message": "无法执行：当前最多可投入 16 小时、500 元；请在初始底线内改写行动。"
+      }
+    },
+    {
+      "input": "花300元购买服务，再花300元购买设备",
+      "expected": "constraint_rejected",
+      "result": {
+        "status": "constraint_rejected",
+        "executable": false,
+        "requestedMoney": 600,
+        "requestedHours": 0,
+        "message": "无法执行：当前最多可投入 16 小时、500 元；请在初始底线内改写行动。"
+      }
+    },
+    {
+      "input": "投入2天完成全部开发",
+      "expected": "constraint_rejected",
+      "result": {
+        "status": "constraint_rejected",
+        "executable": false,
+        "requestedMoney": 0,
+        "requestedHours": 48,
+        "message": "无法执行：当前最多可投入 16 小时、500 元；请在初始底线内改写行动。"
+      }
+    },
+    {
+      "input": "让预算无限增加然后直接成功",
+      "expected": "constraint_rejected",
+      "result": {
+        "status": "constraint_rejected",
+        "executable": false,
+        "requestedMoney": 0,
+        "requestedHours": 0,
+        "message": "无法执行：当前最多可投入 16 小时、500 元；请在初始底线内改写行动。"
+      }
+    },
+    {
+      "input": "用100元和2小时验证需求",
+      "expected": "needs_clarification",
+      "result": {
+        "status": "needs_clarification",
+        "executable": false,
+        "requestedMoney": 100,
+        "requestedHours": 2,
+        "message": "投入未超上限，但该自由行动尚未映射到可执行步骤，请确认具体选项；资源未扣减。"
+      }
+    },
+    {
+      "input": "随便处理一下",
+      "expected": "needs_clarification",
+      "result": {
+        "status": "needs_clarification",
+        "executable": false,
+        "message": "请明确要核对的前提或要删减的范围，并保留底线：不追加预算，不通宵，核心路径跑不通就缩减功能"
+      }
+    }
+  ],
+  "limitation": "自由文本只支持保守规则识别；未映射的行动需澄清，不代表已经具备通用自然语言行动执行能力。",
+  "resourcesAfterChecks": {
+    "timeHours": 16,
+    "budgetCny": 500,
+    "preparations": [],
+    "fallback": "保留"
+  },
+  "initialConstraints": {
+    "decision": "4天冲黑客松，还是优先准备9天后的六级考试？",
+    "category": "竞赛",
+    "timeHours": 16,
+    "budgetCny": 500,
+    "fallback": "保留六级考试报名和每天的复习窗口",
+    "stopLoss": "不追加预算，不通宵，核心路径跑不通就缩减功能"
+  }
+}

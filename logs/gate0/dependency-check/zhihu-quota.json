@@ -1,0 +1,21 @@
+{
+  "checkedAt": "2026-12-02T17:30:28.421Z",
+  "httpStatus": 200,
+  "code": 0,
+  "entries": [
+    {
+      "APIID": "zhida_openai",
+      "TotalQuota": 100,
+      "TotalUsed": 0,
+      "RemainingQuota": 100
+    },
+    {
+      "APIID": "zhihu_search",
+      "TotalQuota": 5000,
+      "TotalUsed": 3,
+      "RemainingQuota": 4997
+    }
+  ],
+  "businessCallsMade": 0,
+  "pricingSource": "https://developer.zhihu.com/docs?key=billing_price"
+}

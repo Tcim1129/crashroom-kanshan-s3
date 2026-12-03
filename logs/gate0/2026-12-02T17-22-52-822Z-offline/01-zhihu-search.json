@@ -1,0 +1,36 @@
+{
+  "timestamp": "2026-12-02T17:22:52.822Z",
+  "mode": "offline",
+  "status": "BLOCKED",
+  "searches": [
+    {
+      "query": "大学生 黑客松 比赛 六级考试 取舍 亲身经历",
+      "status": "not_configured",
+      "attempted": false,
+      "durationMs": 0,
+      "rejectedItems": 0,
+      "zhihuEvidence": [],
+      "message": "离线模式未执行真实检索；请配置凭据后运行 npm run gate0:live。"
+    },
+    {
+      "query": "大三 全职 独立开发 求职 个人经历",
+      "status": "not_configured",
+      "attempted": false,
+      "durationMs": 0,
+      "rejectedItems": 0,
+      "zhihuEvidence": [],
+      "message": "离线模式未执行真实检索；请配置凭据后运行 npm run gate0:live。"
+    },
+    {
+      "query": "跨专业 二战考研 先就业 秋招 个人经历",
+      "status": "not_configured",
+      "attempted": false,
+      "durationMs": 0,
+      "rejectedItems": 0,
+      "zhihuEvidence": [],
+      "message": "离线模式未执行真实检索；请配置凭据后运行 npm run gate0:live。"
+    }
+  ],
+  "acceptance": "三个主题各有至少两条结构有效的知乎来源；相关性和个人经历属性仍待人工逐条核实。",
+  "humanReview": "PENDING"
+}

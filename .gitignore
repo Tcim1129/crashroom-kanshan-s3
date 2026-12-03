@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.env*
+!.env.example
+logs/private/
+*.pem
+*.key
+.DS_Store
+.open-next/
+.wrangler/
+dist/
+.playwright-mcp/
+output/
