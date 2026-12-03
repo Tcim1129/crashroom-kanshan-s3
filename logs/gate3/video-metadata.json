@@ -1,0 +1,10 @@
+{
+  "originalDurationSeconds": 240.24,
+  "outputTargetSeconds": 180,
+  "speedFactor": 1.3347,
+  "audio": false,
+  "content": "真实本地生产构建录屏，整体等比加速；无合成画面与旁白。",
+  "decodeExitCode": 0,
+  "bytes": 2796977,
+  "outputDurationSeconds": 180.0
+}

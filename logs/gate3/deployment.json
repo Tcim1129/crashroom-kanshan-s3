@@ -1,0 +1,37 @@
+{
+  "projectId": "appgprj_6b10b8db8b788191a4513867a011975f",
+  "platform": "ChatGPT Sites",
+  "audience": "public",
+  "url": "https://crashroom-kanshan-s3.myworkspace-7330.chatgpt.site",
+  "sourceCommit": "595b4de4d95c1544b3314ac67494df7b4cab394b",
+  "versionId": "appgprj_6b10b8db8b788191a4513867a011975f~appgver_656fe47395248191b2dc3e0fc5058c57",
+  "deploymentId": "appgdep_6b10bf7853788191b35a6358b94ad268",
+  "status": "succeeded",
+  "publishedAt": "2026-12-03T01:02:02.532374+00:00",
+  "archiveSha256": "862733fc280a3fc908eac71624af6137b5ab8485890455025d2988a5671807c2",
+  "environmentSecretNames": [
+    "ZHIHU_ACCESS_SECRET",
+    "SIM_SIGNING_SECRET"
+  ],
+  "tests": 138,
+  "originalE2eBatch": "2026-12-03T00-52-45-993Z",
+  "finalBrowser": {
+    "at": "2026-12-03T01:08:52.097Z",
+    "public": true,
+    "viewportWidth": 390,
+    "sourceCount": 4,
+    "runA": true,
+    "reloadAct": 2,
+    "runB": true,
+    "plan": true,
+    "pngDownloaded": true,
+    "localStorageKey": "crashroom-plans-v1",
+    "horizontalOverflow": false,
+    "pageErrors": [],
+    "resourceDiff": {
+      "timeHoursSaved": 4.5,
+      "budgetCnySaved": 150
+    }
+  },
+  "note": "Native platform status plus actual anonymous health and public browser flow. No credentials or signed sessions recorded."
+}

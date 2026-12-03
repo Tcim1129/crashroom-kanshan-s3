@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-03T01:03:07.888Z",
+  "url": "https://crashroom-kanshan-s3.myworkspace-7330.chatgpt.site/api/health",
+  "anonymous": true,
+  "httpStatus": 200,
+  "health": {
+    "status": "ok",
+    "service": "crashroom",
+    "version": "0.1.0",
+    "serverTime": "2026-12-03T01:03:07.755Z",
+    "capabilities": {
+      "zhihuConfigured": true,
+      "model": "zhihu_zhida",
+      "signedSessions": true
+    }
+  }
+}
