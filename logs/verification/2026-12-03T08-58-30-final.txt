@@ -1,0 +1,50 @@
+
+> crashroom-s3@0.0.0 typecheck
+> tsc --noEmit
+
+
+> crashroom-s3@0.0.0 test
+> vitest run
+
+
+ RUN  v4.1.0 D:/知乎黑客松/crashroom-s3
+
+
+ Test Files  7 passed (7)
+      Tests  138 passed (138)
+   Start at  08:58:33
+   Duration  697ms (transform 522ms, setup 0ms, import 1.45s, tests 374ms, environment 1ms)
+
+
+> crashroom-s3@0.0.0 build:worker
+> node scripts/build-worker.mjs
+
+▲ Next.js 16.5.0 (Turbopack)
+✓ Running next.config.ts took 36ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 698ms
+  Running TypeScript ...
+  Finished TypeScript in 2.3s ...
+  Collecting page data using 9 workers ...
+  Generating static pages using 9 workers (0/8) ...
+  Generating static pages using 9 workers (2/8) 
+  Generating static pages using 9 workers (4/8) 
+  Generating static pages using 9 workers (6/8) 
+✓ Generating static pages using 9 workers (8/8) in 329ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/health
+├ ƒ /api/sim/plan
+├ ƒ /api/sim/reload
+├ ƒ /api/sim/start
+└ ƒ /api/sim/step
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+{"output":"dist/server/index.js","bytes":1582404,"embeddedAssets":15,"configuredSecretsScanned":2,"secretMatches":0,"routing":"Next prerender + original App Router handlers"}

@@ -5,6 +5,12 @@ import { cases } from "../scripts/gate0/prototype";
 
 afterEach(() => vi.unstubAllEnvs());
 describe("真实模型的事实边界与稳定复用", () => {
+  it("不允许叙事以牺牲已确认的休息底线解释代价", () => {
+    const state = createTimeline({ ...cases[0].constraints, fallback: "保留周日休息，不借钱。", stopLoss: "保留周日休息，不借钱。" }, [], "model-rest-test");
+    const value = { scene: "两条路都会挤占原本留给周日的休息。", tension: "推进和保留余量仍各有代价，结果没有保证。", evidenceIds: [] };
+    expect(narrativeMatchesFacts(value, state)).toBe(false);
+    expect(narrativeMatchesFacts({ ...value, scene: "不挤占周日休息，在原定窗口内比较两种行动。" }, state)).toBe(true);
+  });
   it("允许复述已给的中文期限，不允许创造资源和外援", () => {
     const state = createTimeline(cases[0].constraints, [], "model-test");
     const value = { scene: "模拟中距离黑客松还有四天，六级考试还有九天，两者需要在有限窗口里取舍。", tension: "投入项目会减少复习余量，保留余量也可能错过完善项目的机会。", evidenceIds: [] };

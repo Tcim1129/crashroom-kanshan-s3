@@ -1,0 +1,201 @@
+{
+  "case": 5,
+  "inputKind": "free_input",
+  "userConstraints": {
+    "category": "项目选择",
+    "decision": "周末6小时修开源项目已有问题，还是先做一个新功能？",
+    "timeHours": 6,
+    "budgetCny": 100,
+    "fallback": "保留周日休息；不借钱，不增加总投入。",
+    "stopLoss": "保留周日休息；不借钱，不增加总投入。"
+  },
+  "sourceSearch": {
+    "status": "ok",
+    "query": "项目选择 大学生 周末 修开源项目已有问题 还是先做一个新功能 亲身经历 复盘",
+    "message": "已检索到个人经历摘要线索，真实性与具体相关性仍需核对。",
+    "attempted": true,
+    "durationMs": 484,
+    "httpStatus": 200,
+    "upstreamCode": 0,
+    "rejectedItems": 0,
+    "zhihuEvidence": [
+      {
+        "id": "zhihu:-5229529916793807402",
+        "title": "项目复盘报告怎么写?7个模块,把失败变成经验 - 知乎",
+        "author": "至臻",
+        "url": "https://zhuanlan.zhihu.com/p/2109670097203872271?utm_medium=openapi_platform&utm_source=b38f6831b176",
+        "excerpt": "很多团队的复盘会开成了甩锅会，或者变成流水账回顾。真正有效的复盘，目的是\"提炼可复用的经验\"，而不是追责。\n\n复盘和总结的区别\n\n总结是\"我们做了什么、做到了什么程度\"；复盘是\"为什么做成/没做成、下次怎么做更好\"。\n\n总结面向过去，复盘面向未来。\n\n7 个模块，照着填\n\n1. 项目背景：当时要解决什么问题，为什么做这件事，目标是什么。\n\n2. 目标与结果对照：原定目标、实际结果、差距原因。这部分要诚实，差距分析是复盘最有价值的部分。\n\n3. 关键决策回顾：列出 3 个最关键决策点，每个写清\"当时为什么这么定、有没有更好的选择\"。决策是复盘的核心，因为决策质量决定了结果。\n\n4. 做对了什么：哪些做法值得保留和复用，沉淀成 SOP（标准作业流程）。",
+        "excerptKind": "provider_search_excerpt",
+        "selfReportCandidate": true,
+        "disclaimer": "公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"
+      },
+      {
+        "id": "zhihu:5111062772889305474",
+        "title": "会用 Git 却没提过 PR?从一个 Bug 走完开源贡献全流程 - 知乎",
+        "author": "yeffky",
+        "url": "https://zhuanlan.zhihu.com/p/2105110476954788735?utm_medium=openapi_platform&utm_source=b38f6831b176",
+        "excerpt": "没有原仓库写权限时，通常从自己的 Fork 推送分支，再在 GitHub 创建 PR。提交前可用 git remote -v 确认 origin 指向自己的 Fork、upstream 指向原项目；创建 PR 时则再核对 base repository/base branch 和 head repository/compare branch。重点是确认页面两端对应你要提交的项目和分支。GitHub 官方文档也把 Fork、分支和 PR 作为向没有写权限的项目贡献的常见流程。 从 Fork 创建 Pull Request\nPR 说明可以写得很短，但最好让维护者不用来回翻 Issue 就能理解改动：\n这几行分别回答了发生什么、改了什么、怎样验证和关联哪个 Issue。若有检查失败或已知问题，也应写清楚它是否由本次改动引起。我在 PR 描述中记录了一个既有的 TS2783 检查问题，便于维护者判断验证范围。\n第五步，代码评审不是“交卷”，而是一起找边界\nPR 提交后，维护者没有简单地回复“通过”就结束。在第二个提交 83a317a 中，项目维护者补充了一个共享的累计快照处理函数，并把规则应用到流式更新和消息规范化。最终改动能处理工具块之后的累计文本，同时保留不构成前缀关系的独立文本块，也不把用户消息套进助手文本的去重规则。\n维护者在合并说明里提到，清楚的复现和有针对性的测试让审查更容易。",
+        "excerptKind": "provider_search_excerpt",
+        "selfReportCandidate": true,
+        "disclaimer": "公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"
+      },
+      {
+        "id": "zhihu:-7113380016665460749",
+        "title": "项目复盘的最高境界:照见自己的盲区 - 知乎",
+        "author": "PMO前沿",
+        "url": "https://zhuanlan.zhihu.com/p/2071871755820570025?utm_medium=openapi_platform&utm_source=b38f6831b176",
+        "excerpt": "这是最基础的复盘，大家坐下来对数据：进度延期了几天，成本超了多少，质量出了几个 bug，哪里做的好，哪里没做到位。\n这层复盘，停留在事情的表面，就像发烧了只知道量体温，不知道为什么发烧。做完你知道发生了什么，但不知道为什么会发生，下次换个场景，照样踩坑。\n第二层，是复盘人。\n这是进了一步的复盘：从结果倒推过程里的问题。为什么进度延期？是跨部门协作扯皮？是分工不清晰？是需求变更没管控？是团队能力跟不上？\n这一层能解决一部分问题，改改流程，调调分工，下次能好一点，但还是没挖到根。同样的人，同样的逻辑，换个项目问题还是会冒出来。\n第三层，是复盘自己。\n这才是复盘的最高层，也是绝大多数人最不愿意碰的一层。\n我们复盘的时候，总能轻易找出别人的一百个问题：开发太懒，业务太蠢，第三方太不靠谱，领导太傻逼。但很少有人会问自己一句：我呢？我有没有问题？\n需求变更多，是不是你一开始就没把变更规则立死？是不是你没顶住压力随便答应加需求？\n跨部门扯皮，是不是你一开始就没把责任和边界划清楚？是不是你没找对能拍板的人？\n项目延期，是不是你一开始排期就太乐观？是不是你风险预判错了，没留缓冲？是不是你该拍板的时候犹豫，耽误了时间？\n很多 PM 接受不了这一点：我天天累死累活，最后还是我的错了？\n可你别忘了，你是项目的第一责任人。\n项目出了任何问题，你都有责任 —— 不是说你直接做错了什么，是你没管好，没预判到，没",
+        "excerptKind": "provider_search_excerpt",
+        "selfReportCandidate": true,
+        "disclaimer": "公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"
+      }
+    ]
+  },
+  "generations": [
+    {
+      "kind": "rule_based",
+      "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。",
+      "evidenceIds": []
+    },
+    {
+      "kind": "rule_based",
+      "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。",
+      "evidenceIds": []
+    },
+    {
+      "kind": "rule_based",
+      "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。",
+      "evidenceIds": []
+    },
+    {
+      "kind": "rule_based",
+      "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。",
+      "evidenceIds": []
+    },
+    {
+      "kind": "rule_based",
+      "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。",
+      "evidenceIds": []
+    },
+    {
+      "kind": "rule_based",
+      "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。",
+      "evidenceIds": []
+    },
+    {
+      "kind": "rule_based",
+      "notice": "未核实到足够的直答免费余量，本幕展示规则模拟，没有切换付费通道。",
+      "evidenceIds": []
+    },
+    {
+      "kind": "rule_based",
+      "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。",
+      "evidenceIds": []
+    }
+  ],
+  "runA": {
+    "resources": {
+      "timeHours": 2,
+      "budgetCny": 50,
+      "preparations": [
+        "模拟行动：用1小时和0元检查已有问题的复现步骤",
+        "模拟推进项目验证",
+        "模拟推进项目验证"
+      ],
+      "fallback": "保留"
+    },
+    "ending": {
+      "title": "推进之后，留好缓冲",
+      "summary": "这条路线的三次选择已留下准备记录与资源变化。现实条件仍需要你亲自核对，模拟没有替你作出最终决定。",
+      "tradeoff": "更多资源用于推进，成果范围可能更完整，但缓冲和其他准备余量缩小；认可与结果仍不确定。",
+      "aiAdaptation": {
+        "kind": "rule_based",
+        "scene": "这条路线的三次选择已留下准备记录与资源变化。现实条件仍需要你亲自核对，模拟没有替你作出最终决定。",
+        "tension": "更多资源用于推进，成果范围可能更完整，但缓冲和其他准备余量缩小；认可与结果仍不确定。",
+        "evidenceIds": [],
+        "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。"
+      }
+    }
+  },
+  "runB": {
+    "resources": {
+      "timeHours": 4.25,
+      "budgetCny": 90,
+      "preparations": [
+        "模拟行动：用1小时和0元检查已有问题的复现步骤",
+        "模拟核对真实需求与可投入资源",
+        "模拟收束并记录待验证问题"
+      ],
+      "fallback": "保留"
+    },
+    "ending": {
+      "title": "保留余量，也看见机会成本",
+      "summary": "这条路线的三次选择已留下准备记录与资源变化。现实条件仍需要你亲自核对，模拟没有替你作出最终决定。",
+      "tradeoff": "更多余量与退路得以保留，但完善成果、获得反馈或抓住窗口的机会可能减少；结果仍不确定。",
+      "aiAdaptation": {
+        "kind": "rule_based",
+        "scene": "这条路线的三次选择已留下准备记录与资源变化。现实条件仍需要你亲自核对，模拟没有替你作出最终决定。",
+        "tension": "更多余量与退路得以保留，但完善成果、获得反馈或抓住窗口的机会可能减少；结果仍不确定。",
+        "evidenceIds": [],
+        "notice": "AI 服务暂不可用（HTTP 429），本幕展示规则模拟。"
+      }
+    }
+  },
+  "plan": {
+    "id": "plan-3d1d6c06-4c52-497f-aee5-b169a23962c3-6",
+    "createdAt": "2026-12-03T00:53:45.784Z",
+    "decision": "周末6小时修开源项目已有问题，还是先做一个新功能？",
+    "category": "项目选择",
+    "prerequisites": [
+      "现实中是否已核对真实需求与可投入资源？",
+      "能否先完成一个核心假设的验证，再决定是否继续投入？"
+    ],
+    "confirmedStopLoss": "保留周日休息；不借钱，不增加总投入。",
+    "minimumAction": {
+      "text": "写下项目最关键的一个假设，向一位能够提供实际反馈的人核对；若无人可联系，先检查公开需求证据。",
+      "withinHours": 48,
+      "timeMinutes": 20,
+      "budgetCny": 0
+    },
+    "comparison": [
+      {
+        "runId": "A",
+        "tradeoff": "更多资源用于推进，成果范围可能更完整，但缓冲和其他准备余量缩小；认可与结果仍不确定。",
+        "resources": {
+          "timeHours": 2,
+          "budgetCny": 50,
+          "preparations": [
+            "模拟行动：用1小时和0元检查已有问题的复现步骤",
+            "模拟推进项目验证",
+            "模拟推进项目验证"
+          ],
+          "fallback": "保留"
+        }
+      },
+      {
+        "runId": "B",
+        "tradeoff": "更多余量与退路得以保留，但完善成果、获得反馈或抓住窗口的机会可能减少；结果仍不确定。",
+        "resources": {
+          "timeHours": 4.25,
+          "budgetCny": 90,
+          "preparations": [
+            "模拟行动：用1小时和0元检查已有问题的复现步骤",
+            "模拟核对真实需求与可投入资源",
+            "模拟收束并记录待验证问题"
+          ],
+          "fallback": "保留"
+        }
+      }
+    ],
+    "closing": "看山把两条路放在这里。行动、调整或暂停，都由你决定；先用一个小验证补上现实证据。",
+    "disclaimer": "模拟情景，非真实因果预测"
+  },
+  "assertions": {
+    "preForkImmutable": true,
+    "originalImmutable": true,
+    "initialConstraintsUnchanged": true,
+    "resourceSchemaValid": true,
+    "differentCosts": true
+  },
+  "status": "PASS"
+}

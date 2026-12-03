@@ -16,6 +16,12 @@ function mentions(text: string) {
 export function narrativeMatchesFacts(value: z.infer<typeof outputSchema>, state: Timeline) {
   const ids = new Set(state.zhihuEvidence.map((item) => item.id));
   const prose = value.scene + value.tension;
+  const boundaries = `${state.userConstraints.fallback} ${state.userConstraints.stopLoss}`;
+  const affirmative = prose.replace(/不(?:会|必|再|能|应)?(?:挤占|压缩|牺牲|放弃|占用|取消|借钱|通宵|熬夜|退学|辞职)/gu, "");
+  if ((/保留.{0,12}(休息|睡眠)|不(?:通宵|熬夜)/u.test(boundaries) && /通宵|熬夜|(?:挤占|压缩|牺牲|占用|放弃).{0,12}(休息|睡眠)/u.test(affirmative)) ||
+      (/不借钱/u.test(boundaries) && /借钱|借款/u.test(affirmative)) ||
+      (/不退学|保留学籍/u.test(boundaries) && /退学|放弃学籍/u.test(affirmative)) ||
+      (/不辞职|保留工作/u.test(boundaries) && /辞职|放弃工作/u.test(affirmative))) return false;
   const known = new Set(mentions(JSON.stringify(state.userConstraints)));
   known.add(`${state.userConstraints.timeHours}:小时`); known.add(`${state.userConstraints.budgetCny}:元`);
   const run = state.runs[state.activeRunId]!;

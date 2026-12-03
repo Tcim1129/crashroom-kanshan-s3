@@ -1,0 +1,64 @@
+{
+  "status": "PASS",
+  "at": "2026-12-03T00:52:45.993Z",
+  "baseUrl": "https://crashroom-kanshan-s3.myworkspace-7330.chatgpt.site",
+  "realHttp": true,
+  "caseCount": 5,
+  "requests": 43,
+  "health": {
+    "status": "ok",
+    "service": "crashroom",
+    "version": "0.1.0",
+    "serverTime": "2026-12-03T00:52:47.132Z",
+    "capabilities": {
+      "zhihuConfigured": true,
+      "model": "zhihu_zhida",
+      "signedSessions": true
+    }
+  },
+  "cases": [
+    {
+      "case": 1,
+      "status": "PASS",
+      "sourceStatus": "ok",
+      "sourceCount": 4,
+      "modelOutputs": 4,
+      "ruleOutputs": 4
+    },
+    {
+      "case": 2,
+      "status": "PASS",
+      "sourceStatus": "ok",
+      "sourceCount": 4,
+      "modelOutputs": 8,
+      "ruleOutputs": 0
+    },
+    {
+      "case": 3,
+      "status": "PASS",
+      "sourceStatus": "ok",
+      "sourceCount": 4,
+      "modelOutputs": 7,
+      "ruleOutputs": 1
+    },
+    {
+      "case": 4,
+      "status": "PASS",
+      "sourceStatus": "ok",
+      "sourceCount": 3,
+      "modelOutputs": 0,
+      "ruleOutputs": 8
+    },
+    {
+      "case": 5,
+      "status": "PASS",
+      "sourceStatus": "ok",
+      "sourceCount": 3,
+      "modelOutputs": 0,
+      "ruleOutputs": 8
+    }
+  ],
+  "safety": "blocked",
+  "cheat": "rejected",
+  "note": "真实 HTTP、真实上游；规则降级逐项保留。未保存会话签名或凭据。"
+}
