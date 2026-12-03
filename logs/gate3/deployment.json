@@ -8,7 +8,6 @@
   "deploymentId": "appgdep_6b10bf7853788191b35a6358b94ad268",
   "status": "succeeded",
   "publishedAt": "2026-12-03T01:02:02.532374+00:00",
-  "archiveSha256": "862733fc280a3fc908eac71624af6137b5ab8485890455025d2988a5671807c2",
   "environmentSecretNames": [
     "ZHIHU_ACCESS_SECRET",
     "SIM_SIGNING_SECRET"
@@ -33,5 +32,8 @@
       "budgetCnySaved": 150
     }
   },
-  "note": "Native platform status plus actual anonymous health and public browser flow. No credentials or signed sessions recorded."
+  "note": "Native platform status plus actual anonymous health and public browser flow. No credentials or signed sessions recorded.",
+  "providerArchiveContentHashSha256": "862733fc280a3fc908eac71624af6137b5ab8485890455025d2988a5671807c2",
+  "localArchiveFileSha256": "e9f11a4ac775a4ae5df20cfa6844bafa51c78e94dc3a2e16eed6556ea1dee0e3",
+  "archiveHashNote": "平台返回 content_hash 与本地压缩文件 SHA256 分别记录，不混用。"
 }
