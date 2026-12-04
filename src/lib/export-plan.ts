@@ -69,6 +69,8 @@ export async function exportPlanPng(plan: ActionPlan) {
   drawText("现实行动预案", 56, "#0f172a", 72, "800");
   y += 8;
   drawText(plan.decision, 30, "#334155", 46, "500");
+  drawText(plan.generation === "model" ? "AI 定制动作" : "规则动作", 22, "#475569", 34, "600");
+  if (plan.generationNotice) drawText(plan.generationNotice, 22, "#475569", 34);
   if (plan.fallbackWarning) {
     y += 6;
     drawText(`提醒：${plan.fallbackWarning}`, 23, "#c2410c", 36, "600");

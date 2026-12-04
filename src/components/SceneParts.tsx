@@ -12,8 +12,10 @@ import type {
   Timeline,
 } from "@/lib/contracts";
 import type { SearchResult } from "@/lib/schemas";
-import { deriveBufferLevel, deriveCostDossier, deriveDualTrackDiff, derivePrerequisiteLedger } from "@/lib/analytics";
+import { deriveBufferLevel, deriveCostDossier, deriveDualTrackDiff, derivePrerequisiteLedger, sameAction } from "@/lib/analytics";
 import { exportPlanPng } from "@/lib/export-plan";
+import { presentedNarrative } from "@/lib/narrative-facts";
+import { stepCapacity, observationLabel } from "@/lib/decision-context";
 import {
   actCalendarMilestone,
   formatBudget,
@@ -156,14 +158,16 @@ export function CompactResourceBar({ state }: { state: Timeline }) {
   const budgetPct = original.budgetCny > 0 ? Math.max(0, Math.min(100, (run.resources.budgetCny / original.budgetCny) * 100)) : 0;
   const bufferLevel = run.resources.bufferLevel ?? deriveBufferLevel(original, run.resources);
   const squeezed = bufferLevel === "警戒" || run.resources.fallback === "受挤压";
+  const inWindow=state.decisionContext?Math.min(run.resources.timeHours,stepCapacity(state.decisionContext,run.current?.act??3,original.dailyHours,run.history)):run.resources.timeHours;
 
   return (
     <div className={`compact-resources ${squeezed ? "squeezed" : ""}`} aria-label="当前模拟剩余资源">
       <div className="cr-item">
         <span className="cr-label">
-          模拟剩余时间（估算）{original.deadlineDate ? ` · 目标 ${formatShortDate(original.deadlineDate)}` : ""}
+          尚未投入精力（估算）
         </span>
         <strong>{formatDuration(run.resources.timeHours, original.dailyHours)}</strong>
+        {run.current && inWindow<run.resources.timeHours && <small>本幕时段最多安排 {formatDuration(inWindow)}；未用额度不能延长这段日历</small>}
         <div className={`cr-bar ${timePct <= 25 ? "warn" : ""}`}>
           <i style={{ width: `${timePct}%` }} />
         </div>
@@ -208,6 +212,11 @@ export function PremiseReviewStage({
   );
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
 
+  const influenceIds=(state.decisionContext?.evidenceInfluences??[]).map(i=>i.evidenceId);
+  const orderedSources=[...state.zhihuEvidence].sort((a,b)=>{
+    const rank=(id:string)=>influenceIds.includes(id)?influenceIds.indexOf(id):99;
+    return rank(a.id)-rank(b.id);
+  });
   const hasZhihu = state.zhihuEvidence.length > 0;
   const searchStatusText = search ? searchStatusNotes[search.status] : "当前未获取外部来源";
 
@@ -270,18 +279,119 @@ export function PremiseReviewStage({
         </div>
       </div>
 
-      {/* Honest Source Status Strip */}
+      {/* Honest Source Status Strip + Filtered-Out Transparency */}
       <div className={`source-status-strip ${hasZhihu ? "has-source" : "no-source"}`}>
         <span className="zhihu-mark">{hasZhihu ? "知" : "!"}</span>
-        <div>
-          <strong>{hasZhihu ? `已检索到 ${state.zhihuEvidence.length} 条知乎公开摘要线索` : searchStatusText}</strong>
+        <div className="sss-body">
+          <strong>
+            {search?.message || (hasZhihu ? `已筛出 ${state.zhihuEvidence.length} 条与你处境相关的知乎经历摘要` : searchStatusText)}
+          </strong>
           <small>
+            {search?.query ? `本次实际检索词：「${search.query}」 · ` : ""}
             {hasZhihu
-              ? "下方标有「知乎摘要线索」的前提均可展开核对原摘要与链接；公开自述不代表必然发生在你身上。"
-              : "未构造任何知乎来源。你可以直接以通用/AI 风险假设继续预演，后续不会将其冒充为答主经验。"}
+              ? "主题用于召回；准备时长、已有进度与外部支持按原句核对。方法可以参考，差异条件与原帖结果不能直接套用。"
+              : "未强行保留无关帖，也未虚构任何答主经历。你可以直接以无来源假设进入推演。"}
           </small>
+          {search?.queryRefinementNotice && <small role="status">{search.queryRefinementNotice}</small>}
+          {search?.queries && search.queries.length > 1 && (
+            <details className="filtered-out-drawer">
+              <summary>查看两侧分别检索与共同检索的实际查询</summary>
+              <ul>{search.queries.map(q=><li key={q}>{q}</li>)}</ul>
+            </details>
+          )}
+          {search?.filteredOutNotes && search.filteredOutNotes.length > 0 && (
+            <details className="filtered-out-drawer">
+              <summary>查看已诚实过滤的 {search.filteredOutNotes.length} 条无关/宣传帖与原因</summary>
+              <ul>
+                {search.filteredOutNotes.map((note, idx) => (
+                  <li key={`${note.title}-${idx}`}>
+                    <b>{note.title}</b>
+                    <em>（{note.author}）</em>
+                    <span>— {note.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       </div>
+
+      {/* 4-Dimension Zhihu Condition Comparison Cards (Part IV) */}
+      {hasZhihu && (
+        <div className="zhihu-audit-section" aria-label="知乎经历条件对照">
+          <div className="zas-head">
+            <strong>知乎经历与你的条件对照（共 {state.zhihuEvidence.length} 条）</strong>
+            <span>原文来自知乎公开摘要 · 条件拆解为规则比对，不把答主没说过的条件挂在答主名下</span>
+          </div>
+          <div className="zhihu-audit-list">
+            {orderedSources.map((src) => {
+              const cm = src.conditionMatch;
+              const bridge=state.decisionContext?.evidenceInfluences?.find(i=>i.evidenceId===src.id);
+              const card = (
+                <article key={src.id} className="zhihu-audit-card">
+                  <div className="zac-top">
+                    <div className="zac-title-wrap">
+                      <span className={`zac-rel ${cm?.relevanceLevel === "high" ? "high" : "partial"}`}>
+                        {cm?.relevanceLevel === "high" ? "条件较相近" : "部分可对照"}
+                      </span>
+                      <h3>{src.title.replace(/\s*-\s*知乎$/, "")}</h3>
+                      <small>答主：{src.author}</small>
+                    </div>
+                    <a className="zac-link" href={src.url} target="_blank" rel="noopener noreferrer">
+                      核对知乎原帖
+                      <Icon name="external" size={13} />
+                    </a>
+                  </div>
+
+                  {cm && <div className="source-brief">
+                    <p><b>条件差异：</b>{cm.diffConditions.length?cm.diffConditions.slice(0,2).join("；"):"摘要未发现明确冲突，未说明的条件仍未知"}</p>
+                    <p><b>{bridge?"用于本轮的原帖片段：":"原帖片段："}</b>“{bridge?.quote??cm.referenceQuote}”</p>
+                    {cm.missingInfo[0]&&<p><b>仍不清楚：</b>{cm.missingInfo[0]}</p>}
+                    <p><b>用于本轮：</b>{state.decisionContext?.evidenceInfluences?.find(i=>i.evidenceId===src.id)?.adaptation??"仅作独立参考；未找到可忠实转化的片段，不据此生成用户前提或剧情规则。"}</p>
+                  </div>}
+                  <details className="source-full-audit"><summary>展开完整条件比对与自述依据</summary>
+                  {cm ? (
+                    <div className="zac-grid">
+                      <div className="zac-cell same">
+                        <span className="zac-label">✓ 哪些条件相同</span>
+                        <ul>
+                          {cm.sameConditions.length > 0
+                            ? cm.sameConditions.map((line) => <li key={line}>{line}</li>)
+                            : <li>仅主题相近，具体背景差异较大</li>}
+                        </ul>
+                      </div>
+                      <div className="zac-cell diff">
+                        <span className="zac-label">△ 哪些条件不同</span>
+                        <ul>
+                          {cm.diffConditions.length > 0
+                            ? cm.diffConditions.map((line) => <li key={line}>{line}</li>)
+                            : <li>当前摘要未出现与你硬底线或身份直接冲突的条件</li>}
+                        </ul>
+                      </div>
+                      <div className="zac-cell missing">
+                        <span className="zac-label">? 原帖没交代什么</span>
+                        <ul>
+                          {cm.missingInfo.map((line) => <li key={line}>{line}</li>)}
+                        </ul>
+                      </div>
+                      <div className="zac-cell quote">
+                        <span className="zac-label">❝ 值得参考的一段（知乎摘要原文）</span>
+                        <blockquote>“{cm.referenceQuote}”</blockquote>
+                        <p className="zac-takeaway">{cm.referenceTakeaway}</p>
+                        {!!cm.conditionQuotes?.length && <details><summary>条件判断所依据的作者自述</summary>{cm.conditionQuotes.map(q=><blockquote key={q}>“{q}”</blockquote>)}</details>}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="zac-fallback-excerpt">“{src.excerpt.slice(0, 180)}”</p>
+                  )}
+                  </details>
+                </article>
+              );
+              return bridge ? card : <details key={src.id} className="source-reference-only"><summary>{src.title.replace(/\s*-\s*知乎$/u,"")} · 仅作主题参考，未用于剧情</summary>{card}</details>;
+            })}
+          </div>
+        </div>
+      )}
 
       {/* 2–3 Lean Premise Cards */}
       <div className="premise-card-list">
@@ -429,6 +539,30 @@ export function DualTrackMiniRail({ state }: { state: Timeline }) {
   );
 }
 
+export function StoryGrounding({state}:{state:Timeline}){
+  const run=state.runs[state.activeRunId]!;
+  const context=state.decisionContext;
+  const influences=(context?.evidenceInfluences??[]).filter(i=>!run.current||run.current.evidenceInfluenceIds?.includes(i.id));
+  return <details className="story-grounding-compact" aria-label="本幕来源如何影响剧情">
+    <summary>
+      <span>来源与模拟设定溯源</span>
+      <small>{influences.length?`关联 ${influences.length} 条知乎线索 · 点击展开核对`:"纯用户条件模拟 · 点击查看共用设定"}</small>
+    </summary>
+    <div className="sgc-body">
+      <p className="sgc-method"><b>本幕验证方法：</b>{influences.length?influences.map(i=>i.adaptation).join("；"):"依据用户条件做小步验证；没有合适片段时，不挂靠知乎来源。"}</p>
+      {influences.map(i=>{const source=state.zhihuEvidence.find(s=>s.id===i.evidenceId);const choice=run.current?.choices.find(c=>c.targetSide===i.side);return <article key={i.id}>
+        <strong>知乎自述参考 · {source?.author}</strong><blockquote>“{i.quote}”</blockquote>
+        <p>条件限制：{i.conditionCaveat}</p><p>本轮模拟改编：{i.adaptation}</p>
+        {choice&&<p>对应本幕动作：{choice.label}</p>}
+        <p>用户现实仍待核对：{i.userQuestion}</p>
+      </article>;})}
+      <strong>两条路线共用的模拟设定</strong>
+      <ul>{(context?.sharedEvents??[]).map(e=><li key={e.id}>{e.text}（AI模拟设定，非知乎原帖事实）</li>)}</ul>
+      <p className="sgc-disclaimer">未核实的真实赛制、考试规则和外部结果保持未知。具体观察只属于本路线模拟，不表示已在现实发生。</p>
+    </div>
+  </details>;
+}
+
 export function SourcePanel({
   search,
   premises = [],
@@ -478,6 +612,17 @@ export function SourcePanel({
                   </div>
                 </summary>
                 <div className="source-body">
+                  {source.conditionMatch && (
+                    <div className="source-mini-audit">
+                      {source.conditionMatch.sameConditions[0] && (
+                        <span className="sma-chip same">同：{source.conditionMatch.sameConditions[0]}</span>
+                      )}
+                      {source.conditionMatch.diffConditions[0] && (
+                        <span className="sma-chip diff">异：{source.conditionMatch.diffConditions[0]}</span>
+                      )}
+                      <blockquote className="sma-quote">“{source.conditionMatch.referenceQuote}”</blockquote>
+                    </div>
+                  )}
                   <p className="source-excerpt">{source.excerpt}</p>
                   <a href={source.url} target="_blank" rel="noopener noreferrer">
                     打开知乎原帖
@@ -561,7 +706,7 @@ export function TargetPremisePicker({
             ? "选 1 项待确认前提，生成未来 48 小时的补证动作"
             : "本轮无「还不清楚」项 · 可选 1 项「符合我」的前提留存现实书面/实测记录"}
         </strong>
-        <span>默认推荐第 1 项，可点选切换</span>
+        <span>默认按当前路线推荐，可点选切换</span>
       </div>
       <div className="tpp-list">
         {pool.map((p, idx) => {
@@ -671,16 +816,43 @@ export function DualTrackShowcase({
               </span>
             </div>
 
+            <p className="observation-clock">{run.ending?.observationTime}</p>
             <h3>{run.ending ? run.ending.title : `停在第 ${run.history.length} 幕（未走完）`}</h3>
-            <p className="versus-story">
-              {run.ending
-                ? run.ending.tradeoff
-                : "该路线在走完三幕前即发起了读档，仅保留前段选择与资源事实作为对照基线。"}
-            </p>
+            {run.ending && presentedNarrative(state,run).notice && <p className="honest-fallback-note">{presentedNarrative(state,run).notice}</p>}
+            {run.ending && presentedNarrative(state,run).kind === "model" && <details open><summary>本路线的 AI 情景复盘（可收起）</summary><p className="versus-story">{presentedNarrative(state,run).scene}</p></details>}
+            {run.ending?.gainsSummary || run.ending?.lossesSummary ? (
+              <div className="versus-gls">
+                {run.ending.gainsSummary && (
+                  <p className="vgls-row gain">
+                    <b>得到：</b>
+                    {run.ending.gainsSummary}
+                  </p>
+                )}
+                {run.ending.lossesSummary && (
+                  <p className="vgls-row loss">
+                    <b>失去 / 代价：</b>
+                    {run.ending.lossesSummary}
+                  </p>
+                )}
+                {run.ending.stillUnknowns && (
+                  <p className="vgls-row unknown">
+                    <b>仍未知：</b>
+                    {run.ending.stillUnknowns}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="versus-story">
+                {run.ending
+                  ? run.ending.tradeoff
+                  : "该路线在走完三幕前即发起了读档，仅保留前段选择与资源事实作为对照基线。"}
+              </p>
+            )}
 
+            {run.ending?.outlook && <p className="ending-outlook">{run.ending.outlook}</p>}
             <div className="versus-meters">
               <div className="vm-row">
-                <span>模拟余时</span>
+                <span>未投入时数</span>
                 <div className="bar-track">
                   <i className={`bar-fill ${kind === "original" ? "a" : "b"}`} style={{ width: `${timePct}%` }} />
                 </div>
@@ -718,10 +890,12 @@ export function DualTrackShowcase({
             const isFork = b.forkAct === idx + 1;
             const isDiff = Boolean(
               recA && recB
-                ? recA.choice.text !== recB.choice.text || recA.choice.intent !== recB.choice.intent
+                ? !sameAction(recA.choice, recB.choice)
                 : true,
             );
-            const milestone = actCalendarMilestone(uc, idx + 1);
+            const milestone = recA?.frame.eventTime && recB?.frame.eventTime && recA.frame.eventTime !== recB.frame.eventTime
+              ? "两线时点随实际投入分别推进"
+              : recA?.frame.eventTime ?? recB?.frame.eventTime ?? actCalendarMilestone(uc, idx + 1);
             return (
               <div key={idx} className={`sync-row ${isFork ? "is-fork" : isDiff ? "is-diff" : ""}`}>
                 <div className="sync-act-meta">
@@ -741,24 +915,34 @@ export function DualTrackShowcase({
                 <div className="sync-pair">
                   <div className="sync-cell a">
                     <span className="sync-cell-tag">首次路线 A</span>
-                    <b>{recA ? recA.choice.text : "（A 线未走到本幕）"}</b>
+                    {recA?.frame.eventTime && <small>时点：{recA.frame.eventTime}</small>}
+                    {recA && <em className="sync-event-title">遭遇：{recA.frame.title}</em>}
+                    {recA?.frame.discoveredSignal && (
+                      <p className="sync-event-signal">{recA.frame.discoveredSignal}</p>
+                    )}
+                    <b>选择：{recA ? recA.choice.text : "（A 线未走到本幕）"}</b>
                     <small>
                       {recA
-                        ? `估算剩 ${formatDuration(recA.after.timeHours, uc.dailyHours)}${initBudget > 0 ? ` · ${formatBudget(recA.after.budgetCny)}` : ""}`
+                        ? `本幕预留 ${Math.abs(recA.resourceDelta.timeHours)}h / ¥${Math.abs(recA.resourceDelta.budgetCny)} → 剩 ${formatDuration(recA.after.timeHours, uc.dailyHours)}${initBudget > 0 ? ` · ${formatBudget(recA.after.budgetCny)}` : ""}`
                         : "—"}
                     </small>
                   </div>
                   <div className="sync-mid">
                     <span className={`sync-mid-pill ${isFork ? "fork" : isDiff ? "diff" : "same"}`}>
-                      {isFork ? "★ 首次分叉" : isDiff ? "改选差异" : "同选"}
+                      {isFork ? "★ 首次分叉" : isDiff ? "过程分化" : "同选"}
                     </span>
                   </div>
                   <div className="sync-cell b">
                     <span className="sync-cell-tag rewind">改选路线 B</span>
-                    <b>{recB ? recB.choice.text : "（B 线未走到本幕）"}</b>
+                    {recB?.frame.eventTime && <small>时点：{recB.frame.eventTime}</small>}
+                    {recB && <em className="sync-event-title">遭遇：{recB.frame.title}</em>}
+                    {recB?.frame.discoveredSignal && (
+                      <p className="sync-event-signal">{recB.frame.discoveredSignal}</p>
+                    )}
+                    <b>选择：{recB ? recB.choice.text : "（B 线未走到本幕）"}</b>
                     <small>
                       {recB
-                        ? `估算剩 ${formatDuration(recB.after.timeHours, uc.dailyHours)}${initBudget > 0 ? ` · ${formatBudget(recB.after.budgetCny)}` : ""}`
+                        ? `本幕预留 ${Math.abs(recB.resourceDelta.timeHours)}h / ¥${Math.abs(recB.resourceDelta.budgetCny)} → 剩 ${formatDuration(recB.after.timeHours, uc.dailyHours)}${initBudget > 0 ? ` · ${formatBudget(recB.after.budgetCny)}` : ""}`
                         : "—"}
                     </small>
                   </div>
@@ -947,6 +1131,7 @@ export function PlanCard({
         带回现实的一步补证动作
       </h2>
       <p className="plan-decision">{plan.decision}</p>
+      {plan.generationNotice && <p role="status" className="source-note">{plan.generationNotice}</p>}
 
       {showSwitcher && (
         <div className="plan-premise-switcher">

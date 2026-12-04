@@ -6,8 +6,12 @@ import { confirmSimulation, makeActionPlanAsync, reloadSimulation, startSimulati
 
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 function reply(data: unknown, status = 200) { return Response.json(data, { status, headers }); }
+const INITIAL_REQUEST_BYTES = 64 * 1024;
+// Signed A/B snapshots include six rich frames, sources and both endings.
+// Keep a bounded transport allowance separate from the initial user input.
+const SESSION_REQUEST_BYTES = 256 * 1024;
 
-async function body(request: Request) {
+async function body(request: Request, maxBytes: number) {
   const origin = request.headers.get("origin");
   if (origin) {
     const requestUrl = new URL(request.url);
@@ -17,7 +21,8 @@ async function body(request: Request) {
     try { const value = new URL(origin); matches = value.host === publicHost && value.protocol === protocol && !value.username && !value.password; } catch { /* Invalid Origin fails closed. */ }
     if (!matches) throw new DomainError("invalid", "请求来源不匹配。", 403);
   }
-  if (Number(request.headers.get("content-length")) > 65536) throw new DomainError("invalid", "这次输入过长，请缩短后重试。", 413);
+  const tooLarge = () => new DomainError("invalid", maxBytes === INITIAL_REQUEST_BYTES ? "这次输入过长，请缩短后重试。" : "本轮存档体积超出可处理范围，已有路线仍保留。请重新开一轮预演。", 413);
+  if (Number(request.headers.get("content-length")) > maxBytes) throw tooLarge();
   if (!request.body) throw new DomainError("invalid", "缺少输入内容。");
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -27,7 +32,7 @@ async function body(request: Request) {
       const part = await reader.read();
       if (part.done) break;
       size += part.value.byteLength;
-      if (size > 65536) { await reader.cancel(); throw new DomainError("invalid", "这次输入过长，请缩短后重试。", 413); }
+      if (size > maxBytes) { await reader.cancel(); throw tooLarge(); }
       chunks.push(part.value);
     }
   } finally { reader.releaseLock(); }
@@ -51,11 +56,11 @@ export function createApi(dependencies: SimulationDependencies) {
     for (const [key, value] of limits) if (value.until < now) limits.delete(key);
     const key = (request.headers.get("x-forwarded-for")?.split(",")[0] || "local").slice(0, 80);
     const entry = limits.get(key) || { count: 0, until: now + 10 * 60 * 1000 };
-    if (entry.count >= 45 || limits.size >= 2000) throw new DomainError("limit", "刚才的预演有些密集，稍候片刻再继续。", 429);
+    if (entry.count >= 120 || limits.size >= 2000) throw new DomainError("limit", "刚才的预演有些密集，稍候片刻再继续。", 429);
     entry.count++; limits.set(key, entry);
   };
-  const handle = (operation: (value: unknown, request: Request) => Promise<unknown>) => async (request: Request) => {
-    try { const value = await body(request); return reply(await operation(value, request)); }
+  const handle = (operation: (value: unknown, request: Request) => Promise<unknown>, maxBytes = INITIAL_REQUEST_BYTES) => async (request: Request) => {
+    try { const value = await body(request, maxBytes); return reply(await operation(value, request)); }
     catch (error) {
       if (error instanceof DomainError) return reply({ kind: error.kind, message: error.message }, error.status);
       if (error instanceof ZodError) return reply({ kind: "invalid", message: "输入或会话格式不符，请检查开场条件后重试。" }, 400);
@@ -79,22 +84,22 @@ export function createApi(dependencies: SimulationDependencies) {
       const optionEdits = input.optionA || input.optionB ? { optionA: input.optionA, optionB: input.optionB } : undefined;
       const activated = await confirmSimulation(state, input.declarations, optionEdits, dependencies);
       return { requestId: input.requestId, envelope: sealSession(activated) };
-    }),
+    }, SESSION_REQUEST_BYTES),
     step: handle(async (value, request) => {
       const input = stepRequestSchema.parse(value);
       const state = verifySession(input.envelope); admit(request);
       const updated = await stepSimulation(state, input.runId, input.action, dependencies, input.kanshanReply);
       return { requestId: input.requestId, envelope: sealSession(updated) };
-    }),
+    }, SESSION_REQUEST_BYTES),
     reload: handle(async (value, request) => {
       const input = reloadRequestSchema.parse(value);
       const state = verifySession(input.envelope); admit(request);
       return { requestId: input.requestId, envelope: sealSession(reloadSimulation(state, input.fromRun, input.fromAct)) };
-    }),
+    }, SESSION_REQUEST_BYTES),
     plan: handle(async (value, request) => {
       const input = planRequestSchema.parse(value);
       const state = verifySession(input.envelope); admit(request);
       return { requestId: input.requestId, plan: await makeActionPlanAsync(state, input.confirmedStopLoss, dependencies, new Date(), input.targetPremiseId) };
-    }),
+    }, SESSION_REQUEST_BYTES),
   };
 }

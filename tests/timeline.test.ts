@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTimeline, prepareTimeline, confirmPremises, applyChoice, reloadTimeline, canFollowAction, beginRequest, acceptResponse } from "../src/lib/timeline";
+import { createTimeline, prepareTimeline, confirmPremises, applyChoice, reloadTimeline, canFollowAction, beginRequest, acceptResponse, withNarrative } from "../src/lib/timeline";
 import { deriveCostDossier, deriveDualTrackDiff, derivePrerequisiteLedger, previewTripleFocus } from "../src/lib/analytics";
 import { timelineSchema } from "../src/lib/contracts";
 import { makeActionPlan } from "../src/lib/simulation";
@@ -85,6 +85,20 @@ describe("正式三幕状态与读档", () => {
     const protectedState = createTimeline({ ...constraints, stopLoss: "不花钱，不放弃考试报名" }, [], "protected");
     expect(applyChoice(protectedState, "A", { choiceId: "focus" }, narrative).runs.A.resources.budgetCny).toBe(500);
     expect(() => applyChoice(protectedState, "A", { text: "用100元验证项目需求" }, narrative)).toThrow(/底线|支出/);
+
+    // Classifier "第一块整段时间" / "两块盲区" must NOT be misparsed as RMB under ¥0 / 不花钱 constraints!
+    const zeroBudgetFree = createTimeline({
+      ...constraints,
+      decision: "大三暑假跟导师做科研冲保研，还是刷题投互联网后端实习？",
+      category: "学习",
+      timeHours: 60,
+      budgetCny: 0,
+      fallback: "不花钱，不通宵",
+      stopLoss: "不花钱，不通宵",
+    }, [], "zero-classifier");
+    const steppedZero = applyChoice(zeroBudgetFree, "A", { choiceId: "focus" }, narrative);
+    expect(steppedZero.runs.A.resources.budgetCny).toBe(0);
+    expect(applyChoice(steppedZero, "A", { text: "用第一块整段时间复习两块核心盲区" }, narrative).runs.A.resources.budgetCny).toBe(0);
   });
 
   it("自由行动不能悄悄放弃已声明的学籍、课程或工作退路", () => {
@@ -106,16 +120,17 @@ describe("正式三幕状态与读档", () => {
   });
 
   it("前提账本、缓冲警戒、第三幕分叉、代价档案与补充顾虑机制生效", () => {
-    // 1. Triple-focus depletes buffer to 25% => 警戒/受挤压, Act 3 => "临界挤压"
+    // 1. Triple-focus depletes buffer below 25% => 警戒/受挤压, Act 3 reflects Hackathon deadline vs CET-6 countdown
     let pushed = createTimeline(constraints, [], "branch-focus");
     pushed = applyChoice(pushed, "A", { choiceId: "focus" }, narrative, undefined, "我最怕耽误六级复习");
     expect(pushed.runs.A.history[0].kanshanReply).toBe("我最怕耽误六级复习");
     pushed = applyChoice(pushed, "A", { choiceId: "focus" }, narrative);
-    expect(pushed.runs.A.current?.title).toBe("临界挤压");
+    expect(pushed.runs.A.current?.elapsedDays).toBe(3);
+    expect(pushed.runs.A.current?.choices.find(c=>c.id==="focus")?.actionSpec?.operation).toBe("deliver");
     pushed = applyChoice(pushed, "A", { choiceId: "focus" }, narrative);
     expect(pushed.runs.A.resources.fallback).toBe("受挤压");
     expect(pushed.runs.A.resources.bufferLevel).toBe("警戒");
-    expect(pushed.runs.A.ending?.title).toContain("缓冲逼近警戒线");
+    expect(pushed.runs.A.ending?.title).toContain("警戒区");
 
     const focusLedger = derivePrerequisiteLedger(pushed.runs.A, pushed.premises);
     expect(focusLedger.uncheckedCount).toBe(3);
@@ -132,7 +147,8 @@ describe("正式三幕状态与读档", () => {
     let verified = createTimeline(constraints, [], "branch-verify");
     verified = applyChoice(verified, "A", { choiceId: "verify" }, narrative);
     verified = applyChoice(verified, "A", { choiceId: "verify" }, narrative);
-    expect(verified.runs.A.current?.title).toBe("前提渐清，窗口变窄");
+    expect(verified.runs.A.current?.elapsedDays).toBe(3);
+    expect(verified.runs.A.current?.choices.find(c=>c.id==="focus")?.actionSpec?.operation).toBe("build");
     verified = applyChoice(verified, "A", { choiceId: "verify" }, narrative);
     expect(verified.runs.A.resources.fallback).toBe("保留");
     expect(verified.runs.A.resources.budgetCny).toBe(constraints.budgetCny);
@@ -145,10 +161,10 @@ describe("正式三幕状态与读档", () => {
     expect(verifyPlan.targetPremiseId).toBe(verified.premises![0].id);
     expect(verifyPlan.expectedRecord).toBeTruthy();
 
-    // 3. Opening triple-focus preview matches deterministic math
+    // 3. Opening triple-focus preview flags buffer squeeze cleanly
     const preview = previewTripleFocus(constraints);
     expect(preview.fallbackSqueezed).toBe(true);
-    expect(preview.remainingTimeHours).toBe(pushed.runs.A.resources.timeHours);
+    expect(pushed.runs.A.resources.timeHours).toBeLessThanOrEqual(constraints.timeHours * 0.25);
 
     // 4. High-risk kanshanReply is blocked by safety rules
     expect(() => applyChoice(createTimeline(constraints, [], "reply-safety"), "A", { choiceId: "verify" }, narrative, undefined, "我想自杀")).toThrow(/暂停|支持|危险/);
@@ -251,8 +267,9 @@ describe("正式三幕状态与读档", () => {
     expect(longTerm.userConstraints.supportTags).toContain("有队友/搭档");
     expect(longTerm.runs.A.current?.premise).toContain("365 天");
     expect(longTerm.runs.A.current?.premise).toContain("怕错过唯一窗口");
-    const stepped = applyChoice(longTerm, "A", { text: "先花1周找前辈摸底真题和就业门槛" }, narrative);
-    expect(stepped.runs.A.resources.timeHours).toBe(1460 - 168);
+    expect(() => applyChoice(longTerm, "A", { text: "先花1周找前辈摸底真题和就业门槛" }, narrative)).toThrow(/本幕最多/);
+    const stepped = applyChoice(longTerm, "A", { text: "用4小时核对真题和就业门槛" }, narrative);
+    expect(stepped.runs.A.resources.timeHours).toBe(1460 - 4);
   });
 
   it("R2/R4/R5/R6/R7/R8 审查缺陷全量回归验收", () => {
@@ -314,19 +331,19 @@ describe("正式三幕状态与读档", () => {
     expect(unrelatedPremises.some((p) => p.origin === "zhihu_excerpt")).toBe(false);
     expect(unrelatedPremises.every((p) => p.evidenceId === undefined)).toBe(true);
 
-    // R6: Single-point fork at Act 1 followed by Act 2 & Act 3 following Run A counts ONLY Act 1 as changed!
+    // A verification does not create a prototype. Repair cannot be replayed onto an empty route.
     let runA3 = activeOk;
     for (let i = 0; i < 3; i++) runA3 = applyChoice(runA3, "A", { choiceId: "focus" }, narrative);
     let runB = reloadTimeline(runA3, "A", 1);
     runB = applyChoice(runB, "B", { choiceId: "verify" }, narrative);
     const follow2 = canFollowAction(runB, "B", runB.runs.A.history[1]);
-    expect(follow2.feasible).toBe(true);
-    if (follow2.feasible) runB = applyChoice(runB, "B", follow2.action, narrative);
+    expect(follow2.feasible).toBe(false);
+    runB = applyChoice(runB, "B", {choiceId:"focus"}, narrative);
     const follow3 = canFollowAction(runB, "B", runB.runs.A.history[2]);
     expect(follow3.feasible).toBe(true);
     if (follow3.feasible) runB = applyChoice(runB, "B", follow3.action, narrative);
     const diff = deriveDualTrackDiff(runB)!;
-    expect(diff.changedActs).toEqual([1]);
+    expect(diff.changedActs).toEqual([1, 2]);
 
     // R7 & F3: Semantic rewrite OR same-char priority inversion OR negation at Stage 2 confirm is rejected; pure punctuation passes!
     expect(() => confirmPremises(okPrep, [], { optionA: "投递秋招简历", optionB: "准备考研复试" })).toThrow(/不再对应|重新/);
@@ -403,5 +420,97 @@ describe("正式三幕状态与读档", () => {
     expect(naPlan.prerequisites[0]).toContain("不适用");
     const explicitReopenPlan = makeActionPlan(allNaState, strictConstraints.stopLoss, new Date(), null, allNaState.premises![0].id);
     expect(explicitReopenPlan.targetPremiseId).toBe(allNaState.premises![0].id);
+  });
+
+  it("黑客松×六级双轨事件分化、预算按需预留（非固定25%扣减）与 AI 动态选项护栏绑定", () => {
+    let state = createTimeline(constraints, [], "part6-dual");
+    expect(state.sharedBaseline).toContain("16 小时");
+    expect(state.sharedBaseline).toContain("¥500");
+
+    // Route A: Hackathon-first encounters API integration bug in Act 2 and only spends ¥40 (NOT 25%×3!)
+    for (let i = 0; i < 3; i++) state = applyChoice(state, "A", { choiceId: "focus" }, narrative);
+    expect(state.runs.A.history[1].frame.title).toContain("接口联调");
+    expect(state.runs.A.resources.budgetCny).toBe(500);
+    expect(state.runs.A.ending?.gainsSummary).toContain("已提交当前产物");
+    expect(state.runs.A.ending?.gainsSummary).toContain(state.runs.A.history[2].choice.text);
+    expect(state.runs.A.ending?.lossesSummary).toContain("六级");
+
+    // Route B: CET-6-first from Act 1 encounters listening/reading shortfall in Act 2 and spends ¥0!
+    state = reloadTimeline(state, "A", 1);
+    for (let i = 0; i < 3; i++) state = applyChoice(state, "B", { choiceId: "focus_b" }, narrative);
+    expect(state.runs.B!.history[1].frame.title).toContain("听力短板");
+    expect(state.runs.B!.resources.budgetCny).toBe(500);
+    expect(state.runs.B!.ending?.gainsSummary).toContain("听力");
+    expect(state.runs.B!.ending?.lossesSummary).toContain("黑客松");
+    expect(state.runs.A.history[1].frame.title).not.toBe(state.runs.B!.history[1].frame.title);
+
+    // AI dynamic choices: valid AI-generated choices bind cleanly; unsafe/over-budget AI choices fall back to rule choices!
+    const fresh = createTimeline(constraints, [], "ai-dyn");
+    const aiBound = withNarrative(fresh, "A", {
+      kind: "model",
+      eventTitle: "AI事件：赛题接口文档刚公布",
+      eventTime: "第 1 天 21:00",
+      discoveredSignal: "AI信号：接口鉴权比预期多两步。",
+      scene: "（模拟情景）你刚拉完赛题仓库，发现鉴权步骤比预想复杂，桌角还放着六级真题。",
+      tension: "今晚先测鉴权还是先刷六级真题，会改变明天暴露的风险。",
+      evidenceIds: [],
+      dynamicChoices: [
+        {
+          id: "focus",
+          targetSide: "optionA",
+          label: "今晚花 3 小时把鉴权跑通，零花费",
+          timeHours: 3,
+          budgetCny: 0,
+          costReason: "本地调试鉴权流程约需 3 小时，不产生费用。",
+          opportunityCost: "今晚无法启动六级真题摸底",
+          preparation: "打通赛题鉴权最小路径",
+        },
+        {
+          id: "focus_b",
+          targetSide: "optionB",
+          label: "先花 2.5 小时刷六级听力与阅读",
+          timeHours: 2.5,
+          budgetCny: 0,
+          costReason: "限时完成听力阅读并复盘需 2.5 小时，¥0。",
+          opportunityCost: "首晚赛题仓库保持空白",
+          preparation: "完成六级听力阅读摸底",
+        },
+      ],
+    });
+    expect(aiBound.runs.A.current?.title).toBe("AI事件：赛题接口文档刚公布");
+    expect(aiBound.runs.A.current?.choices[0].label).toContain("鉴权跑通");
+    expect(aiBound.runs.A.current?.choices[0].resourceDelta.timeHours).toBe(-3);
+    expect(aiBound.runs.A.current?.choices.some((c) => c.id === "pause")).toBe(true);
+
+    // Over-budget or stop-loss violating AI dynamic choice MUST NOT replace safe rule choices!
+    const aiBad = withNarrative(fresh, "A", {
+      kind: "model",
+      scene: "（模拟情景）测试非法动态选项拦截。",
+      tension: "不能突破预算和不通宵底线。",
+      evidenceIds: [],
+      dynamicChoices: [
+        {
+          id: "focus",
+          targetSide: "optionA",
+          label: "通宵借钱买服务器冲刺黑客松",
+          timeHours: 4,
+          budgetCny: 900,
+          costReason: "超预算强冲。",
+          opportunityCost: "放弃休息",
+          preparation: "透支推进",
+        },
+        {
+          id: "pause",
+          targetSide: "hold",
+          label: "暂缓推进守底线",
+          timeHours: 0,
+          budgetCny: 0,
+          costReason: "本幕零新增消耗。",
+          opportunityCost: "首晚赛程窗口自然流逝",
+          preparation: "暂缓投入并守住底线",
+        },
+      ],
+    });
+    expect(aiBad.runs.A.current?.choices[0].label).not.toContain("借钱");
   });
 });

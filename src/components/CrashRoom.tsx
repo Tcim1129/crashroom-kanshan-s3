@@ -6,6 +6,8 @@ import type { UserConstraints } from "@/lib/schemas";
 import { canFollowAction } from "@/lib/timeline";
 import { derivePrerequisiteLedger } from "@/lib/analytics";
 import { extractDecisionOptions } from "@/lib/premises";
+import { presentedNarrative } from "@/lib/narrative-facts";
+import { recommendPremise } from "@/lib/evidence-influence";
 import {
   actCalendarMilestone,
   addDaysIso,
@@ -33,82 +35,53 @@ import {
   reviewLabels,
   SingleEndingStats,
   SourcePanel,
+  StoryGrounding,
   TargetPremisePicker,
   type FlowStepStatus,
   type KanshanMood,
 } from "./SceneParts";
 
-type PresetTemplate = {
-  code: string;
-  spanBadge: string;
-  name: string;
-  hint: string;
-  days: number;
-  dailyHours: number;
-  timeHours: number;
-  value: Omit<UserConstraints, "deadlineDate" | "horizonDays" | "dailyHours" | "timeHours">;
+type CategoryGuide = {
+  category: UserConstraints["category"];
+  label: string;
+  shortDesc: string;
+  angles: string[];
+  placeholder: string;
+  exampleText: string;
 };
 
-const PRESET_TEMPLATES: PresetTemplate[] = [
+const CATEGORY_GUIDES: CategoryGuide[] = [
   {
-    code: "NO.01",
-    spanBadge: "9 天冲刺",
-    name: "黑客松 × 六级",
-    hint: "4 天赛程 · 9 天后考试",
-    days: 9,
-    dailyHours: 2,
-    timeHours: 16,
-    value: {
-      decision: "4天冲黑客松，还是优先准备9天后的六级考试？",
-      category: "竞赛",
-      budgetCny: 500,
-      optionA: "4 天冲黑客松最小可演示原型",
-      optionB: "优先准备 9 天后六级复习，仅做竞赛最小核对",
-      fallback: "保留主线考试，不通宵熬夜，不追加超额预算。",
-      stopLoss: "保留主线考试，不通宵熬夜，不追加超额预算。",
-      supportTags: ["独自推进", "在读/在职抽空", "已有基础/作品"],
-      topConcern: "怕耽误主线考试/工作",
-    },
+    category: "学习",
+    label: "学习 / 备考",
+    shortDesc: "考试、考研、科研、课程冲突",
+    angles: ["目前基础或复习进度", "想对比的两种安排", "最近的考试或截止日期"],
+    placeholder: "写下你的真实纠结，比如：大三课业重，暑假是跟导师做科研冲保研，还是刷题投后端实习？",
+    exampleText: "大三课业重，暑假是跟导师做科研冲击保研夏令营，还是刷题投互联网后端实习？",
   },
   {
-    code: "NO.02",
-    spanBadge: "3 个月验证",
-    name: "大三独立开发？",
-    hint: "做产品还是保实习",
-    days: 90,
-    dailyHours: 3,
-    timeHours: 120,
-    value: {
-      decision: "大三要不要做独立开发，还是优先准备课程与暑期实习？",
-      category: "项目选择",
-      budgetCny: 2000,
-      optionA: "先做独立开发最小可验证产品",
-      optionB: "优先保住课程与暑期实习投递",
-      fallback: "不退学不裸辞，不借钱负债，保留本学期必修课。",
-      stopLoss: "不退学不裸辞，不借钱负债，保留本学期必修课。",
-      supportTags: ["独自推进", "在读/在职抽空", "已有基础/作品"],
-      topConcern: "怕时间精力白费",
-    },
+    category: "求职",
+    label: "求职 / 转行",
+    shortDesc: "秋招、跳槽、留原岗、二战取舍",
+    angles: ["当前阶段（应届或在职几年）", "犹豫的两个去向", "最怕错过的招聘或晋升窗口"],
+    placeholder: "写下你的真实纠结，比如：跨专业二战考研，还是先参加秋招投简历验证就业机会？",
+    exampleText: "跨专业二战考研，还是先参加秋招验证就业机会？",
   },
   {
-    code: "NO.03",
-    spanBadge: "1 年长跑",
-    name: "二战考研 × 秋招",
-    hint: "再考一年还是先工作",
-    days: 365,
-    dailyHours: 4,
-    timeHours: 360,
-    value: {
-      decision: "跨专业二战考研，还是先参加秋招验证就业机会？",
-      category: "求职",
-      budgetCny: 3000,
-      optionA: "投入跨专业二战考研复习",
-      optionB: "先参加秋招投递验证就业机会",
-      fallback: "不借钱负债，保留秋招投递窗口，超期及时止损。",
-      stopLoss: "不借钱负债，保留秋招投递窗口，超期及时止损。",
-      supportTags: ["独自推进", "在读/在职抽空", "从零起步"],
-      topConcern: "怕错过唯一窗口",
-    },
+    category: "竞赛",
+    label: "竞赛 / 活动",
+    shortDesc: "黑客松、学科竞赛与主线撞期",
+    angles: ["赛程时长与必交要求", "冲突的主线任务（考试/工作）", "单人还是组队、有无基础"],
+    placeholder: "写下你的真实纠结，比如：4天冲一场黑客松，还是把时间留给 9 天后的英语六级考试？",
+    exampleText: "4天冲黑客松，还是优先准备9天后的六级考试？",
+  },
+  {
+    category: "项目选择",
+    label: "项目 / 副业",
+    shortDesc: "独立开发、副业试水、主业取舍",
+    angles: ["身份与可用时段（在职周末/在校课余）", "想做的方向 vs 原先稳妥路线", "能承受的最高试错预算"],
+    placeholder: "写下你的真实纠结，比如：在职、周末、低预算做独立开发，还是先在原岗位深耕拿晋升？",
+    exampleText: "在职、周末、低预算做独立开发，还是先在原岗位深耕拿晋升？",
   },
 ];
 
@@ -140,7 +113,7 @@ const BUDGET_PRESETS = [
 
 const CONTEXT_PAIRS: [string, string][] = [
   ["独自推进", "有队友/搭档"],
-  ["在读/在职抽空", "全脱产投入"],
+  ["课余/业余抽空", "全脱产投入"],
   ["从零起步", "已有基础/作品"],
 ];
 
@@ -175,13 +148,18 @@ function clampQuarterHours(raw: number): number {
   return Math.max(0.25, Math.min(20000, rounded));
 }
 
-function buildFromPreset(tpl: PresetTemplate, baseIso: string): UserConstraints {
+function buildInitialForm(baseIso: string): UserConstraints {
   return {
-    ...tpl.value,
-    deadlineDate: addDaysIso(baseIso, tpl.days),
-    horizonDays: tpl.days,
-    dailyHours: tpl.dailyHours,
-    timeHours: tpl.timeHours,
+    decision: "",
+    category: "学习",
+    deadlineDate: addDaysIso(baseIso, 30),
+    horizonDays: 30,
+    dailyHours: 2,
+    timeHours: 16,
+    budgetCny: 0,
+    fallback: "不通宵熬夜，不借钱负债。",
+    stopLoss: "不通宵熬夜，不借钱负债。",
+    supportTags: ["独自推进", "课余/业余抽空"],
   };
 }
 
@@ -190,10 +168,10 @@ const DEFAULT_TODAY = "2026-12-03";
 export default function CrashRoom() {
   const room = useCrashRoom();
   const [today, setToday] = useState(DEFAULT_TODAY);
-  const [form, setForm] = useState<UserConstraints>(() => buildFromPreset(PRESET_TEMPLATES[0], DEFAULT_TODAY));
-  const [timeInput, setTimeInput] = useState<string>(() => String(PRESET_TEMPLATES[0].timeHours));
-  const [budgetInput, setBudgetInput] = useState<string>(() => String(PRESET_TEMPLATES[0].value.budgetCny));
-  const [dailyInput, setDailyInput] = useState<string>(() => String(PRESET_TEMPLATES[0].dailyHours));
+  const [form, setForm] = useState<UserConstraints>(() => buildInitialForm(DEFAULT_TODAY));
+  const [timeInput, setTimeInput] = useState<string>("16");
+  const [budgetInput, setBudgetInput] = useState<string>("0");
+  const [dailyInput, setDailyInput] = useState<string>("2");
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [freeAction, setFreeAction] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
@@ -218,8 +196,8 @@ export default function CrashRoom() {
   const state = room.envelope?.state;
   const isReviewPremises = state?.phase === "review_premises";
   const run = state?.runs[state.activeRunId];
-  const frame = !isReviewPremises ? run?.current : null;
-  const ending = !isReviewPremises ? run?.ending : null;
+  const frame = !isReviewPremises && run?.current && state ? {...run.current,aiAdaptation:presentedNarrative(state,run)} : null;
+  const ending = !isReviewPremises && run?.ending && state ? {...run.ending,aiAdaptation:presentedNarrative(state,run)} : null;
   const busy = Boolean(room.pending);
   const stage = room.safety ? "safety" : state ? "screening" : "opening";
 
@@ -232,10 +210,7 @@ export default function CrashRoom() {
     setManualPremise({ set: false, id: undefined });
   }, [state?.id, state?.phase]);
 
-  const autoRecommendedPremiseId =
-    state?.premises?.find((p) => p.userStatus === "unknown")?.id ??
-    state?.premises?.find((p) => p.userStatus === "applies")?.id ??
-    undefined;
+  const autoRecommendedPremiseId = state?recommendPremise(state)?.id:undefined;
 
   const selectedPremiseId = manualPremise.set ? manualPremise.id : autoRecommendedPremiseId;
 
@@ -380,7 +355,7 @@ export default function CrashRoom() {
     : undefined;
   const realityUnknownCount = state ? derivePrerequisiteLedger(run ?? { history: [] }, state.premises).unresolvedPremiseCount : 0;
 
-  const activeAdaptation = frame?.aiAdaptation ?? ending?.aiAdaptation;
+  const activeAdaptation = state && run && (frame || ending) ? presentedNarrative(state, run) : undefined;
   const timeRatio =
     state && run && state.userConstraints.timeHours > 0
       ? run.resources.timeHours / state.userConstraints.timeHours
@@ -495,27 +470,17 @@ export default function CrashRoom() {
     setDailyInput(String(clean));
   }
 
-  function applyPreset(tpl: PresetTemplate) {
-    const next = buildFromPreset(tpl, today);
-    setForm(next);
-    setTimeInput(String(next.timeHours));
-    setBudgetInput(String(next.budgetCny));
-    setDailyInput(String(next.dailyHours ?? 2));
+  function selectCategoryGuide(category: UserConstraints["category"]) {
+    setForm((prev) => ({ ...prev, category }));
   }
 
-  function clearToCustom() {
-    setForm({
-      decision: "",
-      category: form.category,
-      timeHours: 16,
-      budgetCny: 0,
-      fallback: "不通宵熬夜，不借钱负债。",
-      stopLoss: "不通宵熬夜，不借钱负债。",
-      supportTags: ["独自推进", "在读/在职抽空"],
-    });
-    setTimeInput("16");
-    setBudgetInput("0");
-    setDailyInput("2");
+  function clearDecisionInput() {
+    setForm((prev) => ({ ...prev, decision: "", optionA: undefined, optionB: undefined }));
+    setTimeout(() => document.getElementById("decision")?.focus(), 20);
+  }
+
+  function fillExampleDraft(exampleText: string) {
+    setForm((prev) => ({ ...prev, decision: exampleText, optionA: undefined, optionB: undefined }));
     setTimeout(() => document.getElementById("decision")?.focus(), 20);
   }
 
@@ -791,112 +756,117 @@ export default function CrashRoom() {
                     <br />
                     <em>决定可以提前彩排。</em>
                   </h1>
-                  <p>先从知乎公开经历挑出待核对前提，再按你的真实时间和底线对比两种做法，带走一步可验证的小动作。</p>
+                  <p>按你的真实处境写下犹豫的两边，系统先去知乎找可对照经历与条件差异，再陪你演一遍不同做法的代价。</p>
                 </div>
 
-                {/* 3 Crisp Student & Young Developer Presets */}
-                <div className="preset-grid-3" aria-label="热门场景示例">
-                  {PRESET_TEMPLATES.map((tpl) => {
-                    const selected = form.decision === tpl.value.decision;
-                    return (
-                      <button
-                        type="button"
-                        key={tpl.code}
-                        disabled={busy}
-                        aria-pressed={selected}
-                        className={`preset-card-clean ${selected ? "selected" : ""}`}
-                        onClick={() => applyPreset(tpl)}
-                      >
-                        <div className="pcc-top">
-                          <span className="pcc-span">{tpl.spanBadge}</span>
-                          <span className="pcc-cat">{tpl.value.category}</span>
-                        </div>
-                        <strong>{tpl.name}</strong>
-                        <small>{tpl.hint}</small>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <form className="decision-workbench" onSubmit={start}>
-                  {/* Core 1: Decision + Bilateral Sides */}
-                  <div className="wb-section">
-                    <div className="wb-head">
-                      <label htmlFor="decision">1. 你在纠结什么？</label>
-                      <button type="button" className="clear-link" disabled={busy} onClick={clearToCustom}>
-                        清空自己写
-                      </button>
-                    </div>
-                    <textarea
-                      id="decision"
-                      className="decision-input"
-                      placeholder="比如：4天冲黑客松，还是优先准备9天后的六级考试？"
-                      maxLength={600}
-                      required
-                      rows={2}
-                      value={form.decision}
-                      onChange={(event) =>
-                        setForm({ ...form, decision: event.target.value, optionA: undefined, optionB: undefined })
-                      }
-                      disabled={busy}
-                    />
-                    <div className="category-row wb-cats" aria-label="决策类别">
-                      {(["学习", "求职", "竞赛", "项目选择"] as const).map((category) => (
-                        <button
-                          type="button"
-                          key={category}
-                          disabled={busy}
-                          aria-pressed={form.category === category}
-                          className={form.category === category ? "selected" : ""}
-                          onClick={() => setForm({ ...form, category })}
-                        >
-                          {category}
-                        </button>
-                      ))}
-                    </div>
-                    {form.decision.trim().length >= 4 && (
-                      <div className="auto-sides-wrap">
-                        <div className="auto-sides-preview" aria-label="识别出的两种做法">
-                          <span className="asp-pill a">方案 A：{previewOptions.optionA}</span>
-                          <span className="asp-vs">VS</span>
-                          <span className="asp-pill b">方案 B：{previewOptions.optionB}</span>
-                          <button
-                            type="button"
-                            className="clear-link asp-edit-btn"
-                            disabled={busy}
-                            onClick={() => setEditSidesOpen((prev) => !prev)}
-                          >
-                            {editSidesOpen ? "收起微调" : "微调两边"}
-                          </button>
-                        </div>
-                        {editSidesOpen && (
-                          <div className="bilateral-inputs stage1-sides">
-                            <label>
-                              <em className="side-tag a">方案 A</em>
-                              <input
-                                type="text"
-                                maxLength={120}
-                                value={form.optionA ?? previewOptions.optionA}
-                                onChange={(e) => setForm({ ...form, optionA: e.target.value })}
-                                disabled={busy}
-                              />
-                            </label>
-                            <span className="bilateral-vs">VS</span>
-                            <label>
-                              <em className="side-tag b">方案 B</em>
-                              <input
-                                type="text"
-                                maxLength={120}
-                                value={form.optionB ?? previewOptions.optionB}
-                                onChange={(e) => setForm({ ...form, optionB: e.target.value })}
-                                disabled={busy}
-                              />
-                            </label>
-                          </div>
-                        )}
+                {/* Directional Category Prompts (No forced preset demo!) */}
+                {(() => {
+                  const activeGuide = CATEGORY_GUIDES.find((g) => g.category === form.category) ?? CATEGORY_GUIDES[0];
+                  return (
+                    <>
+                      <div className="aspect-guide-grid" role="group" aria-label="先选你的纠结属于哪一方面">
+                        {CATEGORY_GUIDES.map((g) => {
+                          const selected = form.category === g.category;
+                          return (
+                            <button
+                              type="button"
+                              key={g.category}
+                              disabled={busy}
+                              aria-pressed={selected}
+                              className={`aspect-guide-btn ${selected ? "selected" : ""}`}
+                              onClick={() => selectCategoryGuide(g.category)}
+                            >
+                              <strong>{g.label}</strong>
+                              <small>{g.shortDesc}</small>
+                            </button>
+                          );
+                        })}
                       </div>
-                    )}
-                  </div>
+
+                      <form className="decision-workbench" onSubmit={start}>
+                        {/* Core 1: User's Own Decision + Lightweight Writing Angle Hints */}
+                        <div className="wb-section">
+                          <div className="wb-head">
+                            <label htmlFor="decision">1. 写下你现在真正在纠结的选择</label>
+                            {form.decision.trim() ? (
+                              <button type="button" className="clear-link" disabled={busy} onClick={clearDecisionInput}>
+                                清空重写
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="clear-link"
+                                disabled={busy}
+                                onClick={() => fillExampleDraft(activeGuide.exampleText)}
+                              >
+                                不知道怎么写？填入参考句
+                              </button>
+                            )}
+                          </div>
+                          <div className="writing-guide-strip" aria-label="可以从这些方面写起">
+                            <span className="wgs-label">建议顺手写清：</span>
+                            {activeGuide.angles.map((angle) => (
+                              <span key={angle} className="guide-angle-chip">
+                                {angle}
+                              </span>
+                            ))}
+                          </div>
+                          <textarea
+                            id="decision"
+                            className="decision-input"
+                            placeholder={activeGuide.placeholder}
+                            maxLength={600}
+                            required
+                            rows={3}
+                            value={form.decision}
+                            onChange={(event) =>
+                              setForm({ ...form, decision: event.target.value, optionA: undefined, optionB: undefined })
+                            }
+                            disabled={busy}
+                          />
+                          {form.decision.trim().length >= 4 && (
+                            <div className="auto-sides-wrap">
+                              <div className="auto-sides-preview" aria-label="识别出的两种做法">
+                                <span className="asp-pill a">方案 A：{previewOptions.optionA}</span>
+                                <span className="asp-vs">VS</span>
+                                <span className="asp-pill b">方案 B：{previewOptions.optionB}</span>
+                                <button
+                                  type="button"
+                                  className="clear-link asp-edit-btn"
+                                  disabled={busy}
+                                  onClick={() => setEditSidesOpen((prev) => !prev)}
+                                >
+                                  {editSidesOpen ? "收起微调" : "微调两边"}
+                                </button>
+                              </div>
+                              {editSidesOpen && (
+                                <div className="bilateral-inputs stage1-sides">
+                                  <label>
+                                    <em className="side-tag a">方案 A</em>
+                                    <input
+                                      type="text"
+                                      maxLength={120}
+                                      value={form.optionA ?? previewOptions.optionA}
+                                      onChange={(e) => setForm({ ...form, optionA: e.target.value })}
+                                      disabled={busy}
+                                    />
+                                  </label>
+                                  <span className="bilateral-vs">VS</span>
+                                  <label>
+                                    <em className="side-tag b">方案 B</em>
+                                    <input
+                                      type="text"
+                                      maxLength={120}
+                                      value={form.optionB ?? previewOptions.optionB}
+                                      onChange={(e) => setForm({ ...form, optionB: e.target.value })}
+                                      disabled={busy}
+                                    />
+                                  </label>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
 
                   {/* Core 2 & 3: Committed Hours & Budget (Always Visible, Crisp & Independent!) */}
                   <div className="wb-section">
@@ -1191,6 +1161,9 @@ export default function CrashRoom() {
                     )}
                   </div>
                 </form>
+                    </>
+                  );
+                })()}
               </div>
 
               <aside className="opening-aside">
@@ -1382,7 +1355,7 @@ export default function CrashRoom() {
                 </div>
               )}
 
-              {frame ? (
+              {frame && activeAdaptation ? (
                 <section
                   className={`scene-card ${state.activeRunId === "B" ? "rewind-mode" : ""}`}
                   aria-label={`第${frame.act}幕`}
@@ -1393,22 +1366,17 @@ export default function CrashRoom() {
                         {state.activeRunId === "B" ? "改选 B · " : ""}第 {frame.act} / 3 幕
                       </span>
                       <span className="milestone-chip">
-                        {actCalendarMilestone(state.userConstraints, frame.act)}
+                        {frame.eventTime || actCalendarMilestone(state.userConstraints, frame.act)}
                       </span>
                     </div>
-                    <span className={`generation-label ${frame.aiAdaptation.kind}`}>
-                      {frame.aiAdaptation.kind === "model" ? "AI 改编情景" : "规则情景"}
+                    <span className={`generation-label ${activeAdaptation.kind}`}>
+                      {activeAdaptation.kind === "model" ? "AI 动态推演" : "事件剧本推演"}
                     </span>
                   </div>
 
-                  {/* Active Focus Premise at top of card */}
-                  {activePremise && (
-                    <div className="act-focus-premise">
-                      <span className={`afp-origin ${activePremise.origin}`}>
-                        {premiseOriginLabels[activePremise.origin]}
-                      </span>
-                      <strong>本幕待确认前提：{activePremise.statement}</strong>
-                      <em>{premiseStatusLabels[activePremise.userStatus]}</em>
+                  {activeAdaptation.notice && (
+                    <div className="honest-fallback-note" role="status">
+                      {activeAdaptation.notice}
                     </div>
                   )}
 
@@ -1448,55 +1416,29 @@ export default function CrashRoom() {
                   <h2 ref={sceneHeadingRef} tabIndex={-1}>
                     {frame.title}
                   </h2>
-                  <p className="scene-prose">{frame.aiAdaptation.scene}</p>
-                  <p className="scene-tension-line">{frame.aiAdaptation.tension}</p>
+                  {frame.act > 1 && frame.discoveredSignal && (
+                    <p className="signal-inline" aria-label="本幕新变化">
+                      <b>变化信号：</b>
+                      {frame.discoveredSignal}
+                    </p>
+                  )}
+                  <p className="scene-prose">{activeAdaptation.scene}</p>
+                  <p className="scene-tension-line">{activeAdaptation.tension}</p>
 
-                  {/* Bound Concrete Choices: Primary bilateral options + compact secondary verify/pause row */}
+                  {/* Bound Concrete Choices: 3 Situation-Born Actions + 1 Calm Pause Bar */}
                   <div className="scene-choices" aria-label="选择本幕行动">
-                    {frame.choices.filter((c) => c.id === "focus" || c.id === "focus_b").map((choice) => {
-                      const sideTag = choice.id === "focus"
-                        ? { text: "方案 A", cls: "focus" }
-                        : { text: "方案 B", cls: "verify" };
-                      return (
-                        <button
-                          className={`choice-button ${choice.resourceDelta.fallback === "受挤压" ? "squeeze-choice" : ""}`}
-                          key={choice.id}
-                          disabled={busy}
-                          onClick={() => void submitChoice(choice.id)}
-                        >
-                          <div className="choice-main-col">
-                            <div className="choice-title-row">
-                              <span className={`strategy-pill ${sideTag.cls}`}>{sideTag.text}</span>
-                              <strong className="choice-label-only">{choice.label}</strong>
-                            </div>
-                            {choice.opportunityCost && (
-                              <span className="choice-tradeoff-sub">取舍：{choice.opportunityCost}</span>
-                            )}
-                          </div>
-                          <span className="choice-cost-group">
-                            <span className="choice-cost">
-                              估算{" "}
-                              {formatCompactCost(
-                                choice.resourceDelta.timeHours,
-                                choice.resourceDelta.budgetCny,
-                                state.userConstraints.dailyHours,
-                              )}
-                            </span>
-                            {choice.resourceDelta.fallback === "受挤压" && (
-                              <span className="squeeze-chip">将入警戒区</span>
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                    <div className="secondary-choices-row">
-                      {frame.choices.filter((c) => c.id === "verify" || c.id === "pause").map((choice) => {
-                        const sideTag = choice.id === "verify"
-                          ? { text: "0 元核对", cls: "check" }
-                          : { text: "暂缓守底", cls: "pause" };
+                    {(() => {
+                      const anyChoiceSpendsBudget = frame.choices.some((c) => c.resourceDelta.budgetCny < 0);
+                      return frame.choices.filter((c) => c.id !== "pause").map((choice) => {
+                        const sideTag = choice.id === "focus"
+                          ? { text: "方案 A", cls: "focus" }
+                          : choice.id === "focus_b"
+                            ? { text: "方案 B", cls: "verify" }
+                            : { text: "小步探底", cls: "check" };
+                        const spendsBudget = choice.resourceDelta.budgetCny < 0;
                         return (
                           <button
-                            className="choice-button secondary-choice"
+                            className={`choice-button ${choice.resourceDelta.fallback === "受挤压" ? "squeeze-choice" : ""}`}
                             key={choice.id}
                             disabled={busy}
                             onClick={() => void submitChoice(choice.id)}
@@ -1506,21 +1448,65 @@ export default function CrashRoom() {
                                 <span className={`strategy-pill ${sideTag.cls}`}>{sideTag.text}</span>
                                 <strong className="choice-label-only">{choice.label}</strong>
                               </div>
+                              <span className="choice-reason-sub">{choice.resourceDelta.reason}</span>
+                              {choice.opportunityCost && (
+                                <span className="choice-tradeoff-sub">代价：{choice.opportunityCost}</span>
+                              )}
                             </div>
                             <span className="choice-cost-group">
                               <span className="choice-cost">
-                                估算{" "}
                                 {formatCompactCost(
                                   choice.resourceDelta.timeHours,
                                   choice.resourceDelta.budgetCny,
                                   state.userConstraints.dailyHours,
                                 )}
                               </span>
+                              {anyChoiceSpendsBudget && !spendsBudget && state.userConstraints.budgetCny > 0 && (
+                                <span className="zero-spend-chip">¥0 不花预算</span>
+                              )}
+                              {choice.resourceDelta.fallback === "受挤压" && (
+                                <span className="squeeze-chip">将入警戒区</span>
+                              )}
                             </span>
                           </button>
                         );
-                      })}
-                    </div>
+                      });
+                    })()}
+                    {frame.choices.filter((c) => c.id === "pause").map((choice) => (
+                      <button
+                        className="choice-button pause-quiet-bar"
+                        key={choice.id}
+                        disabled={busy}
+                        onClick={() => void submitChoice("pause")}
+                      >
+                        <div className="choice-main-col">
+                          <div className="choice-title-row">
+                            <span className="strategy-pill pause">暂缓守底</span>
+                            <strong className="choice-label-only">{choice.label}</strong>
+                          </div>
+                          {choice.opportunityCost && (
+                            <span className="choice-tradeoff-sub">代价：{choice.opportunityCost}</span>
+                          )}
+                        </div>
+                        <span className="choice-cost-group">
+                          <span className="choice-cost">0 小时 · ¥0</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Subtle Compact Provenance & Premise Footer (1-click traceability without cluttering the story!) */}
+                  <div className="scene-aux-stack">
+                    {activePremise && (
+                      <p className="premise-inline-note">
+                        <span className={`afp-origin ${activePremise.origin}`}>
+                          {premiseOriginLabels[activePremise.origin]}
+                        </span>
+                        <span>待核对前提：{activePremise.statement}</span>
+                        <em>{premiseStatusLabels[activePremise.userStatus]}</em>
+                      </p>
+                    )}
+                    <StoryGrounding state={state} />
                   </div>
 
                   {/* Custom Action + Optional Subtle Note Folded Below */}
@@ -1539,6 +1525,7 @@ export default function CrashRoom() {
                         <Icon name="arrow" size={18} />
                       </button>
                     </div>
+                    <details className="free-action-examples"><summary>需要灵感？查看自由行动示例</summary>
                     <div className="starter-chips" aria-label="快捷自定义示例">
                       {CUSTOM_ACTION_STARTERS.map((starter) => (
                         <button
@@ -1552,6 +1539,7 @@ export default function CrashRoom() {
                         </button>
                       ))}
                     </div>
+                    </details>
                     <div className="subtle-concern-fold">
                       <button
                         type="button"
@@ -1575,20 +1563,55 @@ export default function CrashRoom() {
                     </div>
                   </form>
                 </section>
-              ) : ending ? (
+              ) : ending && activeAdaptation ? (
                 /* Run A Single Ending */
                 <section className="scene-card ending-card" aria-label="首次路线 A 阶段后果">
                   <div className="scene-topline">
                     <span className="act-badge">首次路线 A · 阶段后果</span>
-                    <span className={`generation-label ${ending.aiAdaptation.kind}`}>
-                      {ending.aiAdaptation.kind === "model" ? "AI 改编情景" : "规则情景"}
+                    <span className={`generation-label ${activeAdaptation.kind}`}>
+                      {activeAdaptation.kind === "model" ? "AI 动态推演" : "事件剧本推演"}
                     </span>
                   </div>
+                  {activeAdaptation.notice && (
+                    <div className="honest-fallback-note" role="status">
+                      {activeAdaptation.notice}
+                    </div>
+                  )}
                   <h2 ref={sceneHeadingRef} tabIndex={-1}>
                     {ending.title}
                   </h2>
-                  <p className="scene-prose">{ending.aiAdaptation.scene}</p>
-                  <p className="scene-tension-line">{ending.tradeoff}</p>
+                  <p className="observation-clock">{ending.observationTime}</p>
+                  {ending.outlook && <p className="ending-outlook">{ending.outlook}</p>}
+                  {activeAdaptation.kind === "model" && (
+                    <p className="scene-prose">{activeAdaptation.scene}</p>
+                  )}
+                  {ending.gainsSummary || ending.lossesSummary ? (
+                    <div className="ending-gls-grid" aria-label="本路线得失与未知">
+                      {ending.gainsSummary && (
+                        <div className="gls-card gain">
+                          <span>本路线拿到的进展</span>
+                          <p>{ending.gainsSummary}</p>
+                        </div>
+                      )}
+                      {ending.lossesSummary && (
+                        <div className="gls-card loss">
+                          <span>本路线付出的代价 / 失去</span>
+                          <p>{ending.lossesSummary}</p>
+                        </div>
+                      )}
+                      {ending.stillUnknowns && (
+                        <div className="gls-card unknown">
+                          <span>现实中仍未知</span>
+                          <p>{ending.stillUnknowns}</p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <p className="scene-prose">{activeAdaptation.scene}</p>
+                      <p className="scene-tension-line">{ending.tradeoff}</p>
+                    </>
+                  )}
 
                   <SingleEndingStats state={state} run={run!} />
 
@@ -1596,19 +1619,19 @@ export default function CrashRoom() {
                     <button
                       className="button button-rewind-hero"
                       disabled={busy}
-                      onClick={() => requestReload("A", 2)}
+                      onClick={() => requestReload("A", 1)}
                     >
                       <Icon name="rewind" size={18} />
-                      从关键节点（第 2 幕）改选，对照另一种代价 →
+                      从第 1 幕改选另一条路，同起点对照 A / B 两条过程 →
                     </button>
                     <div className="ending-sub-actions">
                       <button
                         type="button"
                         className="text-button rewind-link"
                         disabled={busy}
-                        onClick={() => requestReload("A", 1)}
+                        onClick={() => requestReload("A", 2)}
                       >
-                        从第 1 幕改选（保留首次记录）
+                        或从第 2 幕中途转向改选
                       </button>
                       <button
                         type="button"
@@ -1652,7 +1675,7 @@ export default function CrashRoom() {
                     ? "正在保留原线并切入改选分支…"
                     : room.pending === "plan"
                       ? "正在针对选定前提生成 48 小时验证动作…"
-                      : "正在推进下一幕…"}
+                      : "AI 正在结合已发生事实推演下一幕情景…"}
                 </div>
               )}
             </div>

@@ -1,3 +1,4 @@
+import { recommendPremise } from "./evidence-influence";
 import { randomUUID } from "node:crypto";
 import {
   DomainError,
@@ -11,18 +12,19 @@ import {
 } from "./contracts";
 import { applyChoice, confirmPremises, createTimeline, prepareTimeline, reloadTimeline, withNarrative } from "./timeline";
 import type { SearchResult, UserConstraints } from "./schemas";
-import { isPresetDecision, searchQuery } from "./search-query";
+import { isPresetDecision, searchQuery, queryPreservesDecision } from "./search-query";
 import type { ParsedActionHint, PlanDraft } from "./model";
 import { planDraftMatchesBounds } from "./model";
 import { deriveCostDossier, derivePrerequisiteLedger } from "./analytics";
 import { extractDecisionOptions } from "./premises";
+import { normalizeModelOutcome, type ModelOutcome } from "./model-policy";
 
 export type SimulationDependencies = {
-  search: (query: string) => Promise<SearchResult>;
+  search: (query: string, constraints?: UserConstraints) => Promise<SearchResult>;
   generate: (state: Timeline) => Promise<Narrative>;
-  refineQuery?: (constraints: UserConstraints) => Promise<string | null>;
-  parseAction?: (text: string, state: Timeline) => Promise<ParsedActionHint | null>;
-  generatePlan?: (state: Timeline, targetPremiseId?: string) => Promise<PlanDraft | null>;
+  refineQuery?: (constraints: UserConstraints) => Promise<string | ModelOutcome<string> | null>;
+  parseAction?: (text: string, state: Timeline) => Promise<ParsedActionHint | ModelOutcome<ParsedActionHint> | null>;
+  generatePlan?: (state: Timeline, targetPremiseId?: string) => Promise<PlanDraft | ModelOutcome<PlanDraft> | null>;
 };
 
 export async function startSimulation(
@@ -34,11 +36,14 @@ export async function startSimulation(
   const id = randomUUID();
   createTimeline(constraints, [], id);
   let query = searchQuery(constraints);
+  let queryRefinementNotice: string | undefined;
   if (!isPresetDecision(constraints) && constraints.decision.length >= 12 && dependencies.refineQuery) {
-    const refined = await dependencies.refineQuery(constraints);
-    if (refined?.trim()) query = refined.trim();
+    const result = normalizeModelOutcome(await dependencies.refineQuery(constraints));
+    if (result.ok && result.value.trim() && queryPreservesDecision(result.value.trim(),constraints)) query = result.value.trim();
+    else queryRefinementNotice = `${result.ok ? "AI 检索词未保留两项真实决策，已弃用。" : result.failure.notice}本次使用按用户条件生成的规则检索词。`;
   }
-  const sourceSearch = await dependencies.search(query);
+  const sourceSearch = await dependencies.search(query, constraints);
+  if (queryRefinementNotice) sourceSearch.queryRefinementNotice = queryRefinementNotice;
   if (options?.prepareOnly) {
     const prepared = prepareTimeline(constraints, sourceSearch.zhihuEvidence, id);
     return { state: prepared, sourceSearch };
@@ -70,10 +75,11 @@ export async function stepSimulation(
     updated = applyChoice(state, runId, action, undefined, undefined, kanshanReply);
   } catch (error) {
     if (error instanceof DomainError && error.kind === "clarification" && "text" in action && dependencies.parseAction) {
-      const parsed = await dependencies.parseAction(action.text, state);
-      if (parsed && parsed.intent !== "unclear") {
-        updated = applyChoice(state, runId, action, undefined, parsed.intent, kanshanReply);
+      const result = normalizeModelOutcome(await dependencies.parseAction(action.text, state));
+      if (result.ok && result.value.intent !== "unclear") {
+        updated = applyChoice(state, runId, action, undefined, result.value.intent, kanshanReply);
       } else {
+        if (!result.ok) throw new DomainError("clarification", `${error.message} ${result.failure.notice}请补充具体动作与可投入时间。`, 422);
         throw error;
       }
     } else {
@@ -109,32 +115,37 @@ export function makeActionPlan(
   const allNotApplicable = allPremises.length > 0 && unknownPremises.length === 0 && appliedPremises.length === 0;
   const targetPremise =
     (targetPremiseId ? allPremises.find((p) => p.id === targetPremiseId) : undefined) ??
-    unknownPremises[0] ??
-    appliedPremises[0];
+    recommendPremise(state);
 
   const timeMinutes = Math.min(20, Math.max(1, Math.round(state.userConstraints.timeHours * 60)));
 
   // R3: Defense-in-depth validation of draft even when passed directly to makeActionPlan!
   const safeDraft = draft && planDraftMatchesBounds(draft, state, timeMinutes) ? draft : null;
 
+  const clipText = (s: string, max: number) =>
+    s.length <= max ? s : `${s.slice(0, max - 1).replace(/[，,、；;：:\s]+$/u, "")}…`;
   const defaultActionByCategory: Record<UserConstraints["category"], string> = {
     学习: `围绕当前决定，用不超过 ${timeMinutes} 分钟限时试做一组代表性真题或核对大纲，记录最卡的一处，不额外花钱。`,
     求职: `围绕当前决定，用不超过 ${timeMinutes} 分钟选 1 个真实目标岗位逐项核对硬门槛与简历缺口，不报班、不额外花钱。`,
     竞赛: `围绕当前决定，用不超过 ${timeMinutes} 分钟核对官方提交硬性规则并试跑 1 条最小核心路径，记录第一个卡点，不额外采购。`,
-    项目选择: `围绕当前决定，用不超过 ${timeMinutes} 分钟把「${options.optionA.slice(0, 14)}」的核心假设写成 3 行验证清单并核对公开需求，不追加预算。`,
+    项目选择: `围绕当前决定，用不超过 ${timeMinutes} 分钟把「${clipText(options.optionA, 22)}」的核心假设写成 3 行验证清单并核对公开需求，不追加预算。`,
   };
 
-  const defaultMinimumAction = targetPremise
+  const influence=state.decisionContext?.evidenceInfluences?.find(i=>i.evidenceId===targetPremise?.evidenceId&&i.userQuestion===targetPremise?.statement);
+  const diagnosticTarget=influence?.mechanism==="diagnosis"||/限时作答|薄弱环节|错因/u.test(targetPremise?.statement??"");
+  const artifactTarget=["scope","preparation_gap"].includes(influence?.mechanism??"")||/最小试做|最小交付|现有产物/u.test(targetPremise?.statement??"");
+  const specificAction=diagnosticTarget?`在未来48小时内，用不超过 ${timeMinutes} 分钟限时做一小段已有真题并对答案，记下实际用时和最卡的一处错因；这不是整套模考，也不据此推断分数，零预算。`:artifactTarget?`在未来48小时内，用不超过 ${timeMinutes} 分钟试跑当前项目的一条最小核心路径；没有现成产物就只做一个局部步骤，记录首个卡点、实际用时及尚缺材料，零预算，不宣称已可提交。`:undefined;
+  const defaultMinimumAction = specificAction ? `${targetPremise?.userStatus==="applies"?"你已自述符合这项前提，接下来补一条现实记录：":""}${specificAction}` : targetPremise
     ? targetPremise.userStatus === "applies"
-      ? `你已自述符合「${targetPremise.statement.slice(0, 38)}」，用不超过 ${timeMinutes} 分钟零预算补一条书面规则或实测记录留证，不提前扩大投入。`
-      : `针对「${targetPremise.statement.slice(0, 40)}」，用不超过 ${timeMinutes} 分钟零预算做一次最小核对：查清书面规则或实测第一个关键步骤，不提前扩大投入。`
+      ? `你已自述符合「${clipText(targetPremise.statement, 48)}」，用不超过 ${timeMinutes} 分钟零预算补一条书面规则或实测记录留证，不提前扩大投入。`
+      : `针对「${clipText(targetPremise.statement, 48)}」，用不超过 ${timeMinutes} 分钟零预算做一次最小核对：查清书面规则或实测第一个关键步骤，不提前扩大投入。`
     : defaultActionByCategory[state.userConstraints.category];
 
-  const defaultExpectedRecord = targetPremise
+  const defaultExpectedRecord = specificAction?diagnosticTarget?"保留一份计时小练习与错因记录，注明样本范围；把基础是否足够标为可行、不可行或仍不清楚。":"保留一段试跑记录：哪一步可复现、首个卡点是什么、实际用了多久、最小交付还差什么；没有产物就如实记为尚未形成。":targetPremise
     ? "写下 1 条可观察记录：查到的书面规则/实测卡点是什么，并把这项前提标为「可行 / 不可行 / 仍不清楚」。"
     : "写下 1 条可观察记录：最卡的一处现实阻力是什么，不以主观感觉代替证据。";
 
-  const defaultFallbackPlan = `若 ${timeMinutes} 分钟内拿不到明确信息或触发卡点，立即收窄范围或暂缓加码，守住底线：${state.userConstraints.stopLoss.slice(0, 60)}`;
+  const defaultFallbackPlan = `若 ${timeMinutes} 分钟内拿不到明确信息或触发卡点，立即收窄范围或暂缓加码，守住底线：${clipText(state.userConstraints.stopLoss, 60)}`;
 
   const genuinePrereqs = unknownPremises.length > 0
     ? unknownPremises.map((p) => p.statement)
@@ -201,12 +212,13 @@ export async function makeActionPlanAsync(
 ): Promise<ActionPlan> {
   // Validate preconditions synchronously before spending any AI call.
   const baseline = makeActionPlan(state, confirmedStopLoss, now, undefined, targetPremiseId);
-  if (!dependencies.generatePlan) return baseline;
-  const draft = await dependencies.generatePlan(state, targetPremiseId ?? baseline.targetPremiseId);
-  if (!draft) return baseline;
+  if (!dependencies.generatePlan) return { ...baseline, generationNotice: "未配置 AI 预案生成，本次展示规则动作。" };
+  const result = normalizeModelOutcome(await dependencies.generatePlan(state, targetPremiseId ?? baseline.targetPremiseId));
+  if (!result.ok) return { ...baseline, generationNotice: `${result.failure.notice}本次展示规则动作，未冒充 AI 定制。` };
   try {
-    return makeActionPlan(state, confirmedStopLoss, now, draft, targetPremiseId);
+    const plan = makeActionPlan(state, confirmedStopLoss, now, result.value, targetPremiseId);
+    return plan.generation === "model" ? plan : { ...plan, generationNotice: "AI 预案未通过现实条件复核，本次展示规则动作。" };
   } catch {
-    return baseline;
+    return { ...baseline, generationNotice: "AI 预案未通过结构或现实条件复核，本次展示规则动作。" };
   }
 }

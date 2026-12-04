@@ -24,6 +24,26 @@ const sourceUrl = z.url().refine((value) => {
     /^\/(question\/\d+(\/answer\/\d+)?|answer\/\d+|p\/\d+)\/?$/.test(url.pathname);
 }, "来源必须是知乎内容 HTTPS 链接");
 
+export const sourceConditionMatchSchema = z.strictObject({
+  relevanceLevel: z.enum(["high", "partial"]),
+  sameConditions: z.array(z.string().min(2).max(120)).max(4),
+  diffConditions: z.array(z.string().min(2).max(120)).max(4),
+  missingInfo: z.array(z.string().min(2).max(120)).max(4),
+  referenceQuote: z.string().min(4).max(240),
+  referenceTakeaway: z.string().min(4).max(180),
+  analysisKind: z.enum(["model", "rule_based"]),
+  coveredSides: z.array(z.enum(["optionA", "optionB"])).max(2).optional(),
+  conditionQuotes: z.array(z.string().max(200)).max(4).optional(),
+});
+export type SourceConditionMatch = z.infer<typeof sourceConditionMatchSchema>;
+
+export const filteredCandidateNoteSchema = z.strictObject({
+  title: z.string().max(200),
+  author: z.string().max(120),
+  reason: z.string().max(160),
+});
+export type FilteredCandidateNote = z.infer<typeof filteredCandidateNoteSchema>;
+
 export const zhihuEvidenceSchema = z.strictObject({
   id: z.string().min(1),
   title: z.string().min(1).max(500),
@@ -34,18 +54,23 @@ export const zhihuEvidenceSchema = z.strictObject({
   selfReportCandidate: z.boolean(),
   disclaimer: z.literal("公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"),
   matchTags: z.array(z.string().min(1).max(24)).max(3).optional(),
+  conditionMatch: sourceConditionMatchSchema.optional(),
 });
 export type ZhihuEvidence = z.infer<typeof zhihuEvidenceSchema>;
 
 export const searchResultSchema = z.strictObject({
   status: z.enum(["ok", "no_match", "not_configured", "timeout", "auth_error", "rate_limited", "upstream_error", "invalid_response", "safety_blocked"]),
   query: z.string(),
+  queries: z.array(z.string().max(600)).max(3).optional(),
+  coverage: z.object({optionA:z.boolean(),optionB:z.boolean()}).optional(),
   message: z.string(),
   attempted: z.boolean(),
   durationMs: z.number().nonnegative(),
   httpStatus: z.number().int().optional(),
   upstreamCode: z.union([z.number(), z.string()]).optional(),
   rejectedItems: z.number().int().nonnegative(),
+  filteredOutNotes: z.array(filteredCandidateNoteSchema).max(10).optional(),
+  queryRefinementNotice: z.string().max(300).optional(),
   zhihuEvidence: z.array(zhihuEvidenceSchema).max(4),
 });
 export type SearchResult = z.infer<typeof searchResultSchema>;

@@ -1,6 +1,12 @@
-import type { RiskPremise, Run, Timeline } from "./contracts";
+import type { RiskPremise, Run, Timeline, ResolvedChoice } from "./contracts";
 import type { UserConstraints } from "./schemas";
 import { spendingForbidden } from "./actions";
+
+export function sameAction(a: ResolvedChoice, b: ResolvedChoice) {
+  if(a.intent!==b.intent || a.targetSide!==b.targetSide || a.resourceDelta.timeHours!==b.resourceDelta.timeHours || a.resourceDelta.budgetCny!==b.resourceDelta.budgetCny) return false;
+  if(a.id==="custom" || b.id==="custom" || !a.actionSpec || !b.actionSpec) return a.text.trim()===b.text.trim();
+  return a.actionSpec.operation===b.actionSpec.operation && a.actionSpec.scope===b.actionSpec.scope;
+}
 
 export type PrerequisiteStatus = "checked_in_sim" | "assumed" | "deferred";
 
@@ -155,17 +161,23 @@ export function deriveCostDossier(state: Pick<Timeline, "userConstraints" | "pre
 
   const bufferLevel = run.resources.bufferLevel ?? deriveBufferLevel(state.userConstraints, run.resources);
   const intents = run.history.map((r) => r.choice.intent);
+  const aFocusCount = run.history.filter((r) => r.choice.intent === "focus" && r.choice.targetSide === "optionA").length;
+  const bFocusCount = run.history.filter((r) => r.choice.intent === "focus" && r.choice.targetSide === "optionB").length;
   const focusCount = intents.filter((i) => i === "focus").length;
   const verifyCount = intents.filter((i) => i === "verify").length;
   const pauseCount = intents.filter((i) => i === "pause").length;
   const postureLabel =
-    focusCount >= 2
-      ? "方案 A 集中型"
-      : verifyCount >= 2
-        ? "核对与方案 B 侧重型"
-        : pauseCount >= 2
-          ? "守底暂缓型"
-          : "中途调整型";
+    aFocusCount >= 2 && aFocusCount > bFocusCount
+      ? "方案 A 优先型"
+      : bFocusCount >= 2 && bFocusCount > aFocusCount
+        ? "方案 B 优先型"
+        : focusCount >= 2
+          ? "双边切换推进型"
+          : verifyCount >= 2
+            ? "低成本核对型"
+            : pauseCount >= 2
+              ? "守底暂缓型"
+              : "中途调整型";
 
   const seed = JSON.stringify([state.userConstraints.category, state.userConstraints.decision, run.id, intents]);
   return {
@@ -197,15 +209,7 @@ export function deriveDualTrackDiff(state: Timeline): DualTrackDiff | null {
     const recA = a.history[i];
     const recB = b.history[i];
     // R6: Compare stable action semantics (choice.id + targetSide + intent), NOT narrative transition wording!
-    const same =
-      recA.choice.id !== "custom" && recB.choice.id !== "custom"
-        ? recA.choice.id === recB.choice.id &&
-          recA.choice.targetSide === recB.choice.targetSide &&
-          recA.choice.intent === recB.choice.intent
-        : recA.choice.id === recB.choice.id &&
-          recA.choice.text.trim() === recB.choice.text.trim() &&
-          recA.choice.targetSide === recB.choice.targetSide &&
-          recA.choice.intent === recB.choice.intent;
+    const same = sameAction(recA.choice, recB.choice);
     if (same && inPrefix && (!b.forkAct || i + 1 < b.forkAct)) {
       commonPrefixActs.push(i + 1);
     } else {

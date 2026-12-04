@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 const root = process.cwd();
 const moved = [];
 const childEnv = { ...process.env };
-for (const key of ["ZHIHU_ACCESS_SECRET", "SIM_SIGNING_SECRET", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"]) delete childEnv[key];
+for (const key of ["ZHIHU_ACCESS_SECRET", "ZHIHU_ACCESS_SECRET_SECONDARY", "SIM_SIGNING_SECRET", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"]) delete childEnv[key];
 function run(relative, args) {
   const result = spawnSync(process.execPath, [path.join(root, relative), ...args], { cwd: root, env: childEnv, stdio: "inherit", windowsHide: true });
   if (result.error) throw result.error;
@@ -21,7 +21,7 @@ try {
     if (existsSync(backup)) throw new Error(`Restore ${name}.build-secret-backup before building.`);
     if (existsSync(original)) { renameSync(original, backup); moved.push({ original, backup }); }
   }
-  run("node_modules/next/dist/bin/next", ["build"]);
+  run("scripts/build.mjs", []);
 } finally {
   for (const { original, backup } of moved.reverse()) renameSync(backup, original);
 }

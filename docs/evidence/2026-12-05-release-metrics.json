@@ -1,0 +1,646 @@
+{
+  "date": "2026-12-05",
+  "scope": "Late-stage matched-context contract comparison, complete-body timing; includes failures. Stress adds complete frozen snapshots, not production payload.",
+  "calls": [
+    {
+      "name": "hackathon",
+      "stage": "act3",
+      "variant": "baseline",
+      "httpStatus": 200,
+      "headersElapsedMs": 13077,
+      "elapsedMs": 13078,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403684039a27e7864c44f7b8eec4115790316fa6e1b1a5a",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 534,
+        "prompt_tokens": 3789,
+        "total_tokens": 4323,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "hackathon",
+      "stage": "act3",
+      "variant": "compact",
+      "httpStatus": 200,
+      "headersElapsedMs": 14276,
+      "elapsedMs": 14277,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403684040b0569a3163ef1c14e46181870ffec997ff1988",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 532,
+        "prompt_tokens": 3338,
+        "total_tokens": 3870,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "hackathon",
+      "stage": "ending",
+      "variant": "compact",
+      "httpStatus": 200,
+      "headersElapsedMs": 5889,
+      "elapsedMs": 5890,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403696980a27e7864c44f7b8eec4115790316fa6e297ed9",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 132,
+        "prompt_tokens": 3110,
+        "total_tokens": 3242,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "hackathon",
+      "stage": "ending",
+      "variant": "baseline",
+      "httpStatus": 200,
+      "headersElapsedMs": 5811,
+      "elapsedMs": 5811,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "scene: Too small: expected string to have >=80 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403698193b0569a3163ef1c14e46181870ffec9976f6e8c",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 127,
+        "prompt_tokens": 3319,
+        "total_tokens": 3446,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "indie",
+      "stage": "act3",
+      "variant": "baseline",
+      "httpStatus": 200,
+      "headersElapsedMs": 11858,
+      "elapsedMs": 11859,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "kanshanLine: Too small: expected string to have >=10 characters",
+        "dynamicChoices.2.opportunityCost: Too small: expected string to have >=8 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403702873a27e7864c44f7b8eec4115790316fa6ef60f8c",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 513,
+        "prompt_tokens": 3741,
+        "total_tokens": 4254,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "indie",
+      "stage": "act3",
+      "variant": "compact",
+      "httpStatus": 200,
+      "headersElapsedMs": 12623,
+      "elapsedMs": 12624,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "dynamicChoices.2.costReason: Too small: expected string to have >=12 characters",
+        "dynamicChoices.3.costReason: Too small: expected string to have >=12 characters",
+        "dynamicChoices.3.opportunityCost: Too small: expected string to have >=8 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403704009b0569a3163ef1c14e46181870ffec997e9bb45",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 506,
+        "prompt_tokens": 3290,
+        "total_tokens": 3796,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "indie",
+      "stage": "ending",
+      "variant": "compact",
+      "httpStatus": 200,
+      "headersElapsedMs": 6240,
+      "elapsedMs": 6241,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "scene: Too small: expected string to have >=80 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403714749a27e7864c44f7b8eec4115790316fa6e1143b0",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 151,
+        "prompt_tokens": 3069,
+        "total_tokens": 3220,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "indie",
+      "stage": "ending",
+      "variant": "baseline",
+      "httpStatus": 200,
+      "headersElapsedMs": 6338,
+      "elapsedMs": 6338,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403716631b0569a3163ef1c14e46181870ffec99779b83f",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 172,
+        "prompt_tokens": 3278,
+        "total_tokens": 3450,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "postgrad",
+      "stage": "act3",
+      "variant": "baseline",
+      "httpStatus": 200,
+      "headersElapsedMs": 14515,
+      "elapsedMs": 14516,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403720991a27e7864c44f7b8eec4115790316fa6ed1e255",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 510,
+        "prompt_tokens": 3848,
+        "total_tokens": 4358,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "postgrad",
+      "stage": "act3",
+      "variant": "compact",
+      "httpStatus": 200,
+      "headersElapsedMs": 13701,
+      "elapsedMs": 13702,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "dynamicChoices.3.costReason: Too small: expected string to have >=12 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403723153b0569a3163ef1c14e46181870ffec997bfd18b",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 535,
+        "prompt_tokens": 3397,
+        "total_tokens": 3932,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "postgrad",
+      "stage": "ending",
+      "variant": "baseline",
+      "httpStatus": 200,
+      "headersElapsedMs": 5521,
+      "elapsedMs": 5521,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403736712b0569a3163ef1c14e46181870ffec9977db980",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 131,
+        "prompt_tokens": 3448,
+        "total_tokens": 3579,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "postgrad",
+      "stage": "ending",
+      "variant": "compact",
+      "httpStatus": 200,
+      "headersElapsedMs": 9615,
+      "elapsedMs": 9616,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "scene: Too big: expected string to have <=150 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403735508a27e7864c44f7b8eec4115790316fa6e768faf",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 215,
+        "prompt_tokens": 3239,
+        "total_tokens": 3454,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "indie",
+      "stage": "plan",
+      "variant": "production",
+      "elapsedMs": 6401,
+      "firstPass": true,
+      "accepted": true,
+      "calls": [
+        {
+          "httpStatus": 200,
+          "headersElapsedMs": 6397,
+          "elapsedMs": 6397,
+          "requestId": "021796403745125a27e7864c44f7b8eec4115790316fa6e9956b3",
+          "returnedModel": "doubao-seed-2-1-pro-260915",
+          "usage": {
+            "completion_tokens": 169,
+            "prompt_tokens": 2096,
+            "total_tokens": 2265,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "finishReason": "stop"
+        }
+      ]
+    },
+    {
+      "name": "postgrad",
+      "stage": "plan",
+      "variant": "production",
+      "elapsedMs": 6784,
+      "firstPass": true,
+      "accepted": true,
+      "calls": [
+        {
+          "httpStatus": 200,
+          "headersElapsedMs": 6782,
+          "elapsedMs": 6782,
+          "requestId": "021796403751526a27e7864c44f7b8eec4115790316fa6e24a5e5",
+          "returnedModel": "doubao-seed-2-1-pro-260915",
+          "usage": {
+            "completion_tokens": 170,
+            "prompt_tokens": 2202,
+            "total_tokens": 2372,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0
+            }
+          },
+          "finishReason": "stop"
+        }
+      ]
+    },
+    {
+      "name": "hackathon",
+      "stage": "ending",
+      "variant": "balanced",
+      "httpStatus": 200,
+      "headersElapsedMs": 5495,
+      "elapsedMs": 5497,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "scene: Too small: expected string to have >=80 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403809161ba9f922dd9222ae26d697747c3d0268834756b",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 136,
+        "prompt_tokens": 3076,
+        "total_tokens": 3212,
+        "prompt_tokens_details": {
+          "cached_tokens": 1848
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "hackathon",
+      "stage": "act3",
+      "variant": "balanced",
+      "httpStatus": 200,
+      "headersElapsedMs": 14737,
+      "elapsedMs": 14738,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "scene: Too small: expected string to have >=80 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403809160ff09694d6072d8a7d915e5534de6ce67fd54e5",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 549,
+        "prompt_tokens": 3297,
+        "total_tokens": 3846,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "indie",
+      "stage": "act3",
+      "variant": "balanced",
+      "httpStatus": 200,
+      "headersElapsedMs": 12356,
+      "elapsedMs": 12357,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403814564ba9f922dd9222ae26d697747c3d02688c40418",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 510,
+        "prompt_tokens": 3249,
+        "total_tokens": 3759,
+        "prompt_tokens_details": {
+          "cached_tokens": 1848
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "indie",
+      "stage": "ending",
+      "variant": "balanced",
+      "httpStatus": 200,
+      "headersElapsedMs": 4819,
+      "elapsedMs": 4820,
+      "firstPass": false,
+      "schemaPass": false,
+      "factsPass": null,
+      "issue": [
+        "scene: Too small: expected string to have >=80 characters"
+      ],
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403823761ff09694d6072d8a7d915e5534de6ce67ca544c",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 126,
+        "prompt_tokens": 3035,
+        "total_tokens": 3161,
+        "prompt_tokens_details": {
+          "cached_tokens": 1848
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "postgrad",
+      "stage": "ending",
+      "variant": "balanced",
+      "httpStatus": 200,
+      "headersElapsedMs": 4917,
+      "elapsedMs": 4918,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403828597ff09694d6072d8a7d915e5534de6ce67ae8c87",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 139,
+        "prompt_tokens": 3205,
+        "total_tokens": 3344,
+        "prompt_tokens_details": {
+          "cached_tokens": 1848
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "postgrad",
+      "stage": "act3",
+      "variant": "balanced",
+      "httpStatus": 200,
+      "headersElapsedMs": 13074,
+      "elapsedMs": 13075,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "021796403826924ba9f922dd9222ae26d697747c3d02688717f48",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 531,
+        "prompt_tokens": 3356,
+        "total_tokens": 3887,
+        "prompt_tokens_details": {
+          "cached_tokens": 1848
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "indie",
+      "stage": "stress-B-act3",
+      "variant": "supported",
+      "httpStatus": 200,
+      "headersElapsedMs": 13248,
+      "elapsedMs": 13249,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "02179640393406927e5de6a850b1317ff6057be4fff4808d08252",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 573,
+        "prompt_tokens": 23421,
+        "total_tokens": 23994,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    },
+    {
+      "name": "postgrad",
+      "stage": "stress-B-act3",
+      "variant": "supported",
+      "httpStatus": 200,
+      "headersElapsedMs": 15679,
+      "elapsedMs": 15679,
+      "firstPass": true,
+      "schemaPass": true,
+      "factsPass": true,
+      "issue": "",
+      "requestedModel": "doubao-seed-2-1-turbo-260628",
+      "requestId": "0217964039340713b5dce2a5bc21667aa7f64302f04be08605e71",
+      "returnedModel": "doubao-seed-2-1-pro-260915",
+      "usage": {
+        "completion_tokens": 580,
+        "prompt_tokens": 23896,
+        "total_tokens": 24476,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "finishReason": "stop"
+    }
+  ],
+  "publicHealthBefore": {
+    "url": "http://8.134.197.180/api/health",
+    "status": 200,
+    "checkedAt": "2026-12-04T16:58:52.808541+00:00",
+    "body": {
+      "status": "ok",
+      "service": "crashroom",
+      "version": "0.1.0",
+      "serverTime": "2026-12-04T16:58:52.659Z",
+      "capabilities": {
+        "zhihuConfigured": true,
+        "model": "zhihu_zhida",
+        "signedSessions": true
+      }
+    }
+  },
+  "tests": {
+    "files": 13,
+    "passed": 225
+  },
+  "gitAction": "No staging, commit, push or deployment performed"
+}

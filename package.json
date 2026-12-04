@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/build.mjs",
     "build:worker": "node scripts/build-worker.mjs",
     "start": "node scripts/start.mjs",
     "typecheck": "tsc --noEmit",

@@ -5,6 +5,7 @@ import { createTimeline } from "../src/lib/timeline";
 import { cases } from "../scripts/gate0/prototype";
 import { safetyCorpus } from "../src/lib/safety";
 import type { SearchResult } from "../src/lib/schemas";
+import type { Narrative } from "../src/lib/contracts";
 
 const initial = cases[0].constraints;
 const noSources: SearchResult = { status: "no_match", query: initial.decision, message: "未检索到匹配来源。", attempted: true, durationMs: 1, rejectedItems: 0, zhihuEvidence: [] };
@@ -15,6 +16,61 @@ beforeEach(() => vi.stubEnv("SIM_SIGNING_SECRET", "unit-test-signing-secret-with
 afterEach(() => vi.unstubAllEnvs());
 
 describe("API 入口与闭环", () => {
+  it("完整双轨长叙事超过64KB时，仍可完成最后一步与行动卡", async () => {
+    const rich: Narrative = {
+      kind: "model",
+      scene: "合成传输边界测试，不是真实模型结果。".padEnd(600, "景"),
+      tension: "合成权衡，仅用于覆盖正常长度上限。".padEnd(300, "项"),
+      evidenceIds: [],
+      dynamicChoices: (["focus", "focus_b", "verify", "pause"] as const).map((id) => ({
+        id,
+        targetSide: id === "focus" ? "optionA" : id === "focus_b" ? "optionB" : "hold",
+        label: (id === "pause" ? "暂停新增投入" : id === "verify" ? "核对当前材料" : "推进当前目标").padEnd(100, "项"),
+        timeHours: id === "pause" ? 0 : id === "verify" ? 1 : 4,
+        budgetCny: 0,
+        costReason: "预留本步时间，无新增支出。".padEnd(160, "项"),
+        opportunityCost: "另一目标本步没有新增投入。".padEnd(160, "项"),
+        preparation: "本步模拟记录，现实仍需确认。".padEnd(120, "项"),
+        actionSpec: { operation: id === "pause" ? "pause" : id === "verify" ? "verify" : "work", scope: "stage" },
+      })),
+    };
+    const api = createApi({ search: vi.fn().mockResolvedValue(noSources), generate: vi.fn().mockResolvedValue(rich) });
+    let envelope = (await (await api.start(request({ requestId: "large-start", userConstraints: initial }))).json()).envelope;
+    for (let i = 0; i < 3; i++) {
+      const response = await api.step(request({ requestId: `large-a-${i}`, envelope, runId: "A", action: { choiceId: "focus" } }));
+      expect(response.status).toBe(200);
+      envelope = (await response.json()).envelope;
+    }
+    const original = structuredClone(envelope.state.runs.A);
+    const loaded = await api.reload(request({ requestId: "large-reload", envelope, fromRun: "A", fromAct: 1 }));
+    expect(loaded.status).toBe(200);
+    envelope = (await loaded.json()).envelope;
+    let largestRequest = 0;
+    for (let i = 0; i < 3; i++) {
+      const payload = { requestId: `large-b-${i}`, envelope, runId: "B", action: { choiceId: "focus_b" } };
+      largestRequest = Math.max(largestRequest, Buffer.byteLength(JSON.stringify(payload)));
+      const response = await api.step(request(payload));
+      expect(response.status).toBe(200);
+      envelope = (await response.json()).envelope;
+    }
+    expect(largestRequest).toBeGreaterThan(65536);
+    expect(envelope.state.runs.A).toEqual(original);
+    expect(envelope.state.runs.B.ending).not.toBeNull();
+    expect((await api.plan(request({ requestId: "large-plan", envelope, confirmedStopLoss: initial.stopLoss }))).status).toBe(200);
+  });
+
+  it.each([false, true])("存档请求仍有流式与声明长度上限（Content-Length=%s）", async (declared) => {
+    const generate = vi.fn();
+    const api = createApi({ search: vi.fn(), generate });
+    const payload = JSON.stringify({ text: "a".repeat(300000) });
+    const response = await api.step(new Request("http://localhost/api/sim/step", {
+      method: "POST", body: payload,
+      headers: declared ? { "Content-Length": String(Buffer.byteLength(payload)) } : {},
+    }));
+    expect(response.status).toBe(413);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it.each(safetyCorpus)("每个推演 API 在访问服务前熔断：%s", async (input) => {
     const search = vi.fn().mockResolvedValue(noSources);
     const generate = vi.fn().mockResolvedValue(narrative);

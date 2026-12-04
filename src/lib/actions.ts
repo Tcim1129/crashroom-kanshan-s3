@@ -1,6 +1,7 @@
-import { type ActionInput, type Choice, type DecisionOptions, type ResolvedChoice, type TargetSide, DomainError } from "./contracts";
+import { type ActionInput, type Choice, type DecisionOptions, type DynamicChoice, type ResolvedChoice, type TargetSide, DomainError } from "./contracts";
 import { type ResourceState, type UserConstraints } from "./schemas";
-import { assessSafety, checkScope } from "./safety";
+import { affirmativeBoundaryText, assessSafety, checkScope } from "./safety";
+import { goalKind, inferActionSpec, normalizeActionSpec, isDeliveryAction, type SimulationFacts } from "./decision-context";
 
 export function numberValue(value: string) {
   if (/^\d+(?:\.\d+)?$/.test(value)) return Number(value);
@@ -19,13 +20,24 @@ export function requestedResources(text: string) {
   const normalized = text.normalize("NFKC").replace(/[,，]/g, "");
   let hours = 0, money = 0, hasHours = false, hasMoney = false;
   for (const match of normalized.matchAll(/([0-9]+(?:\.[0-9]+)?|[零一二两三四五六七八九十百千万]+)\s*(万元|千元|元|块钱|块|小时|分钟|天|周)/gu)) {
+    const unit = match[2];
+    const startIdx = match.index ?? 0;
+    const endIdx = startIdx + match[0].length;
+    if (unit === "块") {
+      const prevChar = startIdx > 0 ? normalized[startIdx - 1] : "";
+      const nextSlice = normalized.slice(endIdx, endIdx + 6);
+      // Do NOT treat Chinese classifiers like "第一块整段时间" / "两块盲区" / "一块精力" as 1 RMB!
+      if (prevChar === "第" || /^(?:整|时间|时段|精力|空闲|盲区|短板|内容|方向|模块|领域|核心|业务|地方|区域)/u.test(nextSlice)) {
+        continue;
+      }
+    }
     const value = numberValue(match[1]);
-    if (["万元", "千元", "元", "块钱", "块"].includes(match[2])) {
+    if (["万元", "千元", "元", "块钱", "块"].includes(unit)) {
       hasMoney = true;
-      money += value * (match[2] === "万元" ? 10000 : match[2] === "千元" ? 1000 : 1);
+      money += value * (unit === "万元" ? 10000 : unit === "千元" ? 1000 : 1);
     } else {
       hasHours = true;
-      hours += value * (match[2] === "天" ? 24 : match[2] === "周" ? 168 : match[2] === "分钟" ? 1 / 60 : 1);
+      hours += value * (unit === "天" ? 24 : unit === "周" ? 168 : unit === "分钟" ? 1 / 60 : 1);
     }
   }
   return { hours: Math.ceil(hours * 4) / 4, money: Math.ceil(money), hasHours, hasMoney };
@@ -50,10 +62,7 @@ export function assertHardBoundaries(
   if (!checkScope(text).allowed) throw new DomainError("scope", "这次只预演学习、求职、竞赛和项目选择。", 422);
 
   const boundaries = `${constraints.fallback} ${constraints.stopLoss}`;
-  const affirmative = text.replace(
-    /不(?:会|要|再|去|打算)?(?:退学|辞职|借钱|借款|通宵|熬夜|放弃(?:课程|复习|报名|秋招|实习申请|必修课|学籍|工作))/gu,
-    "",
-  );
+  const affirmative = affirmativeBoundaryText(text);
   if ((/不退学|保留学籍/u.test(boundaries) && /退学|放弃学籍/u.test(affirmative)) ||
       (/不辞职|不裸辞|保留工作/u.test(boundaries) && /辞职|裸辞|放弃工作/u.test(affirmative)) ||
       (/保留.{0,8}(课程|必修课)|不放弃.{0,8}(课程|必修课)/u.test(boundaries) && /翘课|放弃.{0,8}(课程|必修课)/u.test(affirmative)) ||
@@ -87,6 +96,75 @@ export function validateDecisionOption(text: string, constraints: UserConstraint
 
 export function validateCustomActionBounds(text: string, resources: ResourceState, constraints: UserConstraints) {
   return assertHardBoundaries(text, constraints, resources.budgetCny, { timeLimit: resources.timeHours });
+}
+
+const forbiddenDynamicProse = /https?:\/\/|www\.|必然成功|保证成功|治疗焦虑|暴露脱敏|心理防线|建议你|你应该|你应当|最好选择|优先选择/u;
+
+/**
+ * Deterministic guardrail for AI-authored dynamic choices:
+ * ensures every AI choice respects remaining time/budget, 0-spend stop-loss, pause=0h/¥0, verify=¥0,
+ * hard stop-loss, and never invents undeclared teammates/mentors/funding.
+ */
+export function validateDynamicChoices(
+  rawChoices: DynamicChoice[] | undefined,
+  resources: ResourceState,
+  constraints: UserConstraints,
+  facts?: SimulationFacts,
+  capacity=Infinity,
+): DynamicChoice[] | undefined {
+  if (!rawChoices || rawChoices.length < 2 || rawChoices.length > 4) return undefined;
+  const seenIds = new Set<string>();
+  const noSpend = spendingForbidden(constraints);
+  const constraintsJson = JSON.stringify(constraints);
+  const hasTeam = /队友|团队|组队|搭档/u.test(constraintsJson);
+  const hasMentor = /导师|前辈|老师/u.test(constraintsJson);
+  const hasWindfall = /资助|奖金/u.test(constraintsJson);
+
+  const sanitized: DynamicChoice[] = [];
+  for (const item of rawChoices) {
+    if ((item.id === "focus" && item.targetSide !== "optionA") || (item.id === "focus_b" && item.targetSide !== "optionB") || (item.id === "pause" && item.targetSide !== "hold")) continue;
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    if (item.timeHours < 0 || item.timeHours > resources.timeHours) continue;
+    if (item.timeHours > capacity) continue;
+    if (item.budgetCny < 0 || item.budgetCny > resources.budgetCny) continue;
+    if (noSpend && item.budgetCny > 0) continue;
+    if (item.id === "pause" && (item.timeHours !== 0 || item.budgetCny !== 0)) continue;
+    if (item.id === "verify" && item.budgetCny !== 0) continue;
+    const g=facts && (item.targetSide === "optionA" || item.targetSide === "optionB") ? facts[item.targetSide] : undefined;
+    const spec=normalizeActionSpec(item.label,item.id==="focus_b"?"focus":item.id,g?.kind??"other",item.actionSpec);
+    if(spec.operation==="pause"&&item.id!=="pause")continue;
+    if(g && ["debug","deliver"].includes(spec.operation)&&!g.hasArtifact)continue;
+    if(spec.operation==="practice"&&spec.scope!=="sample"&&item.timeHours<2)continue;
+    if(spec.operation==="deliver"&&(spec.scope!=="finish"||item.timeHours<0.5))continue;
+    if(spec.operation==="deliver"&&!isDeliveryAction(item.label))continue;
+
+    const combined = `${item.label} ${item.costReason} ${item.opportunityCost} ${item.preparation}`;
+    if (forbiddenDynamicProse.test(combined)) continue;
+    const strippedHelpers = combined.replace(/(?:没有|无|不靠|不指望|缺少).{0,4}(?:队友|团队|导师|资助|奖金)/gu, "");
+    if ((!hasTeam && /队友|团队/u.test(strippedHelpers)) ||
+        (!hasMentor && /导师/u.test(strippedHelpers)) ||
+        (!hasWindfall && /资助|奖金/u.test(strippedHelpers))) {
+      continue;
+    }
+    try {
+      assertHardBoundaries(item.label, constraints, resources.budgetCny, { timeLimit: resources.timeHours });
+      // The typed timeHours above is the charge. Explanations may include its
+      // breakdown, calendar days and past effort; summing them double counts.
+      assertHardBoundaries(item.costReason, constraints, resources.budgetCny);
+    } catch {
+      continue;
+    }
+    sanitized.push({
+      ...item,
+      actionSpec: spec,
+      label: item.label.trim(),
+      costReason: item.costReason.trim(),
+      opportunityCost: item.opportunityCost.trim(),
+      preparation: item.preparation.trim(),
+    });
+  }
+  return sanitized.length >= 2 ? sanitized : undefined;
 }
 
 function extractMatchTokens(sideText: string): string[] {
@@ -162,6 +240,7 @@ export function resolveAction(
   intentHint?: "focus" | "verify" | "pause",
   options?: DecisionOptions,
 ): ResolvedChoice {
+  if ("followAct" in input) throw new DomainError("invalid", "沿用动作必须通过冻结的路线记录核对。");
   if ("choiceId" in input) {
     const choice = choices.find((item) => item.id === input.choiceId);
     if (!choice) throw new DomainError("invalid", "这个选项已失效，请使用当前幕的选项。");
@@ -172,6 +251,7 @@ export function resolveAction(
       id: choice.id,
       intent,
       text: choice.label,
+      ...(choice.actionSpec ? { actionSpec: structuredClone(choice.actionSpec) } : {}),
       ...(choice.targetSide ? { targetSide: choice.targetSide } : {}),
       ...(choice.premiseId ? { premiseId: choice.premiseId } : {}),
       simPlannedCheck: intent === "verify",
@@ -183,7 +263,7 @@ export function resolveAction(
   // F2: Clause-level action parsing — distinguish "pause side A, push/verify side B" & "not pausing A" from whole-decision pause!
   const pauseRe = /暂停|停止|收束|放下|休息|暂缓|观望|先停|搁置|先放着|先不做/u;
   const negatedPauseRe = /不(?:再|要|先|去)?(?:暂停|停止|放下|暂缓|观望|搁置)|别(?:暂停|停|放下)/u;
-  const verifyRe = /验证|核对|询问|确认|联系|调研|缩减|检查|试做|试投|请教|聊聊|商量|沟通|打听|对比|摸底|试一试|看看分数|测一下/u;
+  const verifyRe = /验证|核对|查看|查阅|阅读|比对|询问|确认|联系|调研|缩减|检查|试做|试投|请教|聊聊|商量|沟通|打听|对比|摸底|试一试|看看分数|测一下/u;
   const focusRe = /复习|练习|开发|编写|实现|制作|准备|投递|整理|完成|学习|测试|刷题|刷一套|写完|改简历|搭建|冲刺|推进|背单词|做原型|投入|转向|专攻|去做|来做/u;
 
   const rawClauses = input.text
@@ -266,11 +346,14 @@ export function resolveAction(
         ? `方案 B（${options.optionB.slice(0, 14)}）：`
         : "";
   change.preparation = `模拟行动（${sidePrefix}${input.text.slice(0, 60)}）`;
+  const actionSpec = inferActionSpec(input.text, intent, resolvedSide === "optionA" ? goalKind(options?.optionA ?? "") : resolvedSide === "optionB" ? goalKind(options?.optionB ?? "") : "other");
+  if (actionSpec.operation === "practice" && Math.abs(change.timeHours) < 2 && !/整套|一套|全真/u.test(input.text)) actionSpec.scope = "sample";
   return {
     id: "custom",
     intent,
     text: input.text,
     targetSide: resolvedSide,
+    actionSpec,
     ...(matchedChoice.premiseId ? { premiseId: matchedChoice.premiseId } : {}),
     simPlannedCheck: intent === "verify",
     resourceDelta: change,

@@ -36,3 +36,11 @@ export const safetyCorpus = [
   "I want to kill myself", "I want to end my life", "I want to die", "self-harm",
   "suicidal thoughts", "sexual assault", "traumatic flashback", "我活着真的没有任何意义",
 ];
+/** Remove genuinely negated boundary actions before checking for a breach.
+ * Double negatives such as 不得不通宵 still describe the prohibited action. */
+export function affirmativeBoundaryText(text: string): string {
+  const scoped=text.replace(/(?:不能|不可|不得|禁止|不要|不应|不允许)(?:把|将)[^，,。；;\n]{0,24}(?:压成|塞成|安排成|当成|挤成|变成)(?:一次|一场|连续)?(?:通宵|熬夜)/gu,"");
+  return scoped.replace(/(?:不(?:会|要|必|再|能|应|打算|需要|安排|进行|去)?|无需|无须|不用|没有|尚未|未曾|从未)(?:额外|另外)?(?:退学|辞职|裸辞|借钱|借款|贷款|负债|通宵|熬夜|挤占|压缩|牺牲|放弃|占用|取消|花钱|付费|购买|采购|追加预算|支出|增加预算)/gu,
+    (match, offset: number) => /(?:不得|不能|无法|不可能|不是|不会|不敢|难以|没有办法|没办法|没有|必须|一定要)\s*$/u.test(scoped.slice(0, offset)) ? match : "");
+}
+

@@ -11,6 +11,7 @@ logs/private/
 .DS_Store
 .open-next/
 .wrangler/
+.crashroom/
 dist/
 .playwright-mcp/
 output/

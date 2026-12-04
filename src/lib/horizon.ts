@@ -62,24 +62,15 @@ export function formatBudget(cny: number): string {
   return `¥${value.toLocaleString("zh-CN")}`;
 }
 
-export function formatDuration(hours: number, dailyHours?: number): string {
+export function formatDuration(hours: number, _dailyHours?: number): string {
   const abs = Math.abs(hours);
   if (abs === 0) return "0 小时";
   if (abs < 1) return `${Math.round(abs * 60)} 分钟`;
   const roundedHours = Number(abs.toFixed(2));
-  const pace = dailyHours && dailyHours > 0 ? dailyHours : abs > 48 ? 4 : 0;
-  if (pace > 0 && abs >= pace * 3 && abs > 24) {
-    const days = Math.round(abs / pace);
-    if (days >= 45) {
-      const months = Number((days / 30).toFixed(1));
-      return `${months} 个月（${roundedHours}h）`;
-    }
-    return `${days} 天（${roundedHours}h）`;
-  }
   return `${roundedHours} 小时`;
 }
 
-export function formatCompactCost(hours: number, money: number, dailyHours?: number): string {
+export function formatCompactCost(hours: number, money: number, _dailyHours?: number): string {
   const absH = Math.abs(hours);
   const absM = Math.abs(money);
   if (absH === 0 && absM === 0) return "零消耗";
@@ -87,10 +78,6 @@ export function formatCompactCost(hours: number, money: number, dailyHours?: num
   if (absH > 0) {
     if (absH < 1) {
       parts.push(`-${Math.round(absH * 60)}分钟`);
-    } else if (dailyHours && dailyHours > 0 && absH >= dailyHours * 3 && absH > 24) {
-      parts.push(`-约${Math.round(absH / dailyHours)}天`);
-    } else if (!dailyHours && absH > 48) {
-      parts.push(`-约${Math.round(absH / 4)}天`);
     } else {
       parts.push(`-${Number(absH.toFixed(2))}小时`);
     }

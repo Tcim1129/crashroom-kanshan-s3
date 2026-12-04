@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { resourceDeltaSchema, resourceStateSchema, searchResultSchema, userConstraintsSchema, zhihuEvidenceSchema } from "./schemas";
+import { actionSpecSchema, decisionContextSchema } from "./decision-context";
 
 export const choiceLabelsSchema = z.strictObject({
   focus: z.string().min(2).max(48).optional(),
@@ -43,6 +44,22 @@ export const decisionOptionsSchema = z.strictObject({
 });
 export type DecisionOptions = z.infer<typeof decisionOptionsSchema>;
 
+export const targetSideSchema = z.enum(["optionA", "optionB", "hold"]);
+export type TargetSide = z.infer<typeof targetSideSchema>;
+
+export const dynamicChoiceSchema = z.strictObject({
+  id: z.enum(["focus", "focus_b", "verify", "pause"]),
+  targetSide: targetSideSchema,
+  label: z.string().min(4).max(120),
+  timeHours: z.number().nonnegative().multipleOf(0.25),
+  budgetCny: z.number().int().nonnegative(),
+  costReason: z.string().min(4).max(160),
+  opportunityCost: z.string().min(4).max(160),
+  preparation: z.string().min(4).max(120),
+  actionSpec: actionSpecSchema.optional(),
+});
+export type DynamicChoice = z.infer<typeof dynamicChoiceSchema>;
+
 export const narrativeSchema = z.strictObject({
   kind: z.enum(["model", "rule_based"]),
   scene: z.string().min(8).max(600),
@@ -52,17 +69,20 @@ export const narrativeSchema = z.strictObject({
   choiceLabels: choiceLabelsSchema.optional(),
   kanshanLine: z.string().min(4).max(90).optional(),
   sourceHighlights: z.array(sourceHighlightSchema).max(4).optional(),
+  usedInfluenceIds:z.array(z.string().max(180)).max(4).optional(),
+  eventTitle: z.string().min(2).max(80).optional(),
+  eventTime: z.string().min(2).max(90).optional(),
+  discoveredSignal: z.string().min(4).max(220).optional(),
+  dynamicChoices: z.array(dynamicChoiceSchema).min(2).max(4).optional(),
 });
 export type Narrative = z.infer<typeof narrativeSchema>;
-
-export const targetSideSchema = z.enum(["optionA", "optionB", "hold"]);
-export type TargetSide = z.infer<typeof targetSideSchema>;
 
 export const choiceSchema = z.strictObject({
   id: z.enum(["focus", "focus_b", "verify", "pause"]),
   label: z.string().min(1).max(140),
   detail: z.string().max(220),
   targetSide: targetSideSchema.optional(),
+  actionSpec: actionSpecSchema.optional(),
   premiseId: z.string().max(64).optional(),
   opportunityCost: z.string().max(180).optional(),
   resourceDelta: resourceDeltaSchema,
@@ -73,9 +93,14 @@ export const frameSchema = z.strictObject({
   act: z.number().int().min(1).max(3),
   eventId: z.string().max(150),
   title: z.string().max(100),
-  premise: z.string().max(500),
+  eventTime: z.string().max(90).optional(),
+  elapsedDays: z.number().int().nonnegative().max(1825).optional(),
+  discoveredSignal: z.string().max(220).optional(),
+  premise: z.string().max(600),
   openQuestion: z.string().max(200),
   activePremiseId: z.string().max(64).optional(),
+  evidenceInfluenceIds:z.array(z.string().max(180)).max(4).optional(),
+  sharedEventIds:z.array(z.string().max(80)).max(2).optional(),
   aiAdaptation: narrativeSchema,
   choices: z.array(choiceSchema).min(2).max(4),
 });
@@ -86,6 +111,7 @@ export const resolvedChoiceSchema = z.strictObject({
   intent: z.enum(["focus", "verify", "pause"]),
   text: z.string().min(1).max(600),
   targetSide: targetSideSchema.optional(),
+  actionSpec: actionSpecSchema.optional(),
   premiseId: z.string().max(64).optional(),
   simPlannedCheck: z.boolean().optional(),
   resourceDelta: resourceDeltaSchema,
@@ -104,6 +130,11 @@ export const endingSchema = z.strictObject({
   title: z.string().max(100),
   summary: z.string().max(600),
   tradeoff: z.string().min(8).max(400),
+  gainsSummary: z.string().max(300).optional(),
+  lossesSummary: z.string().max(300).optional(),
+  stillUnknowns: z.string().max(300).optional(),
+  observationTime:z.string().max(200).optional(),
+  outlook:z.string().max(400).optional(),
   aiAdaptation: narrativeSchema,
 });
 export const runSchema = z.strictObject({
@@ -121,6 +152,8 @@ export const timelineSchema = z.strictObject({
   id: z.string().min(1).max(64),
   revision: z.number().int().nonnegative().max(100),
   phase: z.enum(["review_premises", "active"]).optional(),
+  sharedBaseline: z.string().max(320).optional(),
+  decisionContext: decisionContextSchema.optional(),
   userConstraints: userConstraintsSchema,
   decisionOptions: decisionOptionsSchema.optional(),
   zhihuEvidence: z.array(zhihuEvidenceSchema).max(4),
@@ -187,6 +220,7 @@ export const requestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
 export const actionSchema = z.union([
   z.strictObject({ choiceId: z.enum(["focus", "focus_b", "verify", "pause"]) }),
   z.strictObject({ text: z.string().trim().min(1).max(600) }),
+  z.strictObject({ followAct: z.number().int().min(1).max(3) }),
 ]);
 export type ActionInput = z.infer<typeof actionSchema>;
 export const startRequestSchema = z.strictObject({
@@ -243,6 +277,7 @@ export const planSchema = z.strictObject({
   closing: z.string().max(300),
   disclaimer: z.literal("模拟情景，非真实因果预测"),
   generation: z.enum(["model", "rule_based"]).optional(),
+  generationNotice: z.string().max(300).optional(),
   archiveCode: z.string().max(24).optional(),
   fallbackWarning: z.string().max(200).optional(),
 });
