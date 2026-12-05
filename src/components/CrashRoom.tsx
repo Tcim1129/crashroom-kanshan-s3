@@ -476,12 +476,12 @@ export default function CrashRoom() {
 
   function clearDecisionInput() {
     setForm((prev) => ({ ...prev, decision: "", optionA: undefined, optionB: undefined }));
-    setTimeout(() => document.getElementById("decision")?.focus(), 20);
+    document.getElementById("decision")?.focus();
   }
 
   function fillExampleDraft(exampleText: string) {
     setForm((prev) => ({ ...prev, decision: exampleText, optionA: undefined, optionB: undefined }));
-    setTimeout(() => document.getElementById("decision")?.focus(), 20);
+    document.getElementById("decision")?.focus();
   }
 
   function selectQuickSpan(days: number) {
@@ -1447,6 +1447,7 @@ export default function CrashRoom() {
                               <div className="choice-title-row">
                                 <span className={`strategy-pill ${sideTag.cls}`}>{sideTag.text}</span>
                                 <strong className="choice-label-only">{choice.label}</strong>
+                                {activeAdaptation.kind === "model" && !activeAdaptation.dynamicChoices?.some(item => item.id === choice.id) && <small>规则行动</small>}
                               </div>
                               <span className="choice-reason-sub">{choice.resourceDelta.reason}</span>
                               {choice.opportunityCost && (
@@ -1483,6 +1484,7 @@ export default function CrashRoom() {
                           <div className="choice-title-row">
                             <span className="strategy-pill pause">暂缓守底</span>
                             <strong className="choice-label-only">{choice.label}</strong>
+                            {activeAdaptation.kind === "model" && !activeAdaptation.dynamicChoices?.some(item => item.id === "pause") && <small>规则行动</small>}
                           </div>
                           {choice.opportunityCost && (
                             <span className="choice-tradeoff-sub">代价：{choice.opportunityCost}</span>

@@ -4,7 +4,7 @@
 
 本地与普通 Node 托管使用 Next.js 独立服务：`npm ci` → `npm run build` → `npm start`。PORT 可通过环境变量或 `--port` 指定；生产环境必须配置签名密钥。启动脚本将本地 `.env.local` 读入进程，不复制到公开资产。
 
-正式目标为 Node standalone。项目记录的公网入口是 `http://8.134.197.180/`，由 Nginx 反代及 systemd `crashroom-s3.service` 承载。2026-12-05 匿名健康实查 HTTP 200，但没有构建身份，本轮候选尚未发布，不能证明线上源码与本地一致。
+公网入口为 `http://8.134.197.180/`，由 Nginx 反代及 systemd `crashroom-s3.service` 承载。2026-12-05 首次上线带构建身份的 Node 版本，两次匿名健康请求返回相同的生产构建标识。核验当前版本时，以公网响应的完整提交号和源码指纹为准。
 
 Sites Worker 为历史兼容方案；`logs/gate3/deployment.json` 的平台 ID 仅证明那次 Sites 发布。`wrangler.sites.jsonc` 的 crashroom-sites-check 是本地检查名。`.openai/hosting.json` 保留历史项目关联；被忽略的 `.open-next/` 是旧产物，不参与当前 Node 构建。原 Worker 复用 Next 首页、静态资源和同一组 API 处理器；本轮不将它当作正式发布目标。
 
@@ -16,7 +16,7 @@ sourceSha256 覆盖 src、public、scripts、tests、依赖锁与列明配置，
 
 ## 密钥与构建
 
-服务端设置 ZHIHU_ACCESS_SECRET 与至少 32 字符的 SIM_SIGNING_SECRET。第二账号为 ZHIHU_ACCESS_SECRET_SECONDARY，通过 ZHIHU_API_PROFILE 选择。应用模型需要同时设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL。本地实测使用用户提供的火山 Plan 地址；公网健康仍标记知乎直答，两者不能混为一次配置验证，未领取补贴不算接入。
+服务端设置 ZHIHU_ACCESS_SECRET 与至少 32 字符的 SIM_SIGNING_SECRET。第二账号为 ZHIHU_ACCESS_SECRET_SECONDARY，通过 ZHIHU_API_PROFILE 选择。应用模型需要同时设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL。2026-12-05 公网发布使用火山 Plan，健康接口标记为 `configured_application_api`。实际生成情况由每幕、结局与预案的生成标记分别记录。
 
 模型预算见 src/lib/model-policy.ts：叙事单次 40 秒、共用 65 秒请求预算；预案单次 25 秒、共用 35 秒。最多两次，检索、自由行动解析及额度预检另有预算。LLM_TIMEOUT_MS 不被读取。代理响应超时需覆盖入口的组合预算，例如 120 秒；Node 限制监听回环地址。XFF 信任链保持既有边界。
 

@@ -6,7 +6,7 @@
 
 公开体验：[看山坏结局馆](http://8.134.197.180/) · [GitHub](https://github.com/Tcim1129/crashroom-kanshan-s3)
 
-当前公开地址与本地候选版本分开记录：2026-12-05 实查公网健康为 HTTP 200，但尚无构建身份；本地本轮修复尚未发布。最新检查、真实调用与待发布事项见 [交付复核](docs/reviews/2026-12-05-release-review.md)，历史上线记录见 [Gate 3](docs/gate3-review.md)。正式部署目标为 Node standalone（项目记录为 Nginx + systemd），Worker 仅保留为历史兼容方案。
+公网服务由 Nginx 和 systemd 运行 Node standalone。可将 `build.commit` 与 GitHub 提交号对照，并通过 `build.sourceSha256` 核对源码。2026-12-05 起，服务器通过火山 Plan 生成叙事和预案，通过知乎检索公开经历。[公网健康接口](http://8.134.197.180/api/health) · [部署与回滚](docs/deployment.md) · [发布前复核](docs/reviews/2026-12-05-release-review.md)
 
 ## 运行
 

@@ -55,6 +55,21 @@ describe("真实模型的事实边界与稳定复用", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("有可用时段时，缺少 B 线的模型动作会在原有重试预算内补齐", async () => {
+    vi.stubEnv("LLM_BASE_URL", "https://example.invalid/v1");
+    vi.stubEnv("LLM_API_KEY", "unit-test-placeholder");
+    vi.stubEnv("LLM_MODEL", "unit-test-placeholder");
+    const full = narrativeExample(true);
+    const partial = { ...full, dynamicChoices: full.dynamicChoices!.filter(choice => choice.id !== "focus_b") };
+    const response = (value: typeof full) => Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(partial)).mockResolvedValueOnce(response(full));
+    const state = createTimeline({ ...cases[0].constraints, decision: "路线动作回归：黑客松还是六级" }, [], "repair-b");
+    const value = await generateNarrative(state, fetcher);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).messages[1].content).toContain("缺少可执行的 focus_b");
+    expect(value.dynamicChoices?.some(choice => choice.id === "focus_b")).toBe(true);
+  });
+
   it("支持契约内的动态选项与刘看山旁白，旧标签字段会触发具体重试", async () => {
     vi.stubEnv("LLM_BASE_URL", "https://example.invalid/v1"); vi.stubEnv("LLM_API_KEY", "unit-test-placeholder"); vi.stubEnv("LLM_MODEL", "unit-test-placeholder");
     const good = narrativeExample(true);
@@ -64,7 +79,7 @@ describe("真实模型的事实边界与稳定复用", () => {
     const state = createTimeline({ ...cases[0].constraints, decision: "定制选项测试专用：黑客松和六级如何兼顾" }, [], "model-custom-choices");
     const result = await generateNarrative(state, fetcher);
     expect(result.kind).toBe("model");
-    expect(result.dynamicChoices).toHaveLength(2);
+    expect(result.dynamicChoices?.map(choice => choice.id)).toContain("focus_b");
     expect(result.choiceLabels).toBeUndefined();
     expect(result.kanshanLine).toBe(good.kanshanLine);
     expect(fetcher).toHaveBeenCalledTimes(2);

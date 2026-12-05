@@ -117,6 +117,7 @@ export function narrativeExample(isAct: boolean): GeneratedNarrative {
     dynamicChoices: [
       { id: "focus", targetSide: "optionA", label: "拆出第一条路线的最小步骤", timeHours: 0.25, budgetCny: 0, costReason: "只整理已有材料，不产生额外支出。", opportunityCost: "另一条路线暂时没有新增准备。", preparation: "留下一份最小步骤记录", actionSpec: { operation: "work", scope: "sample" } },
       { id: "pause", targetSide: "hold", label: "暂停推进保留现有余量", timeHours: 0, budgetCny: 0, costReason: "暂停这一步，不消耗时间或预算。", opportunityCost: "当前推进机会暂时没有利用。", preparation: "保留当前待确认事项记录", actionSpec: { operation: "pause", scope: "sample" } },
+      { id: "focus_b", targetSide: "optionB", label: "核对第二条路线的起步条件", timeHours: 0.25, budgetCny: 0, costReason: "这段时间用来把一条条件和手头材料对上。", opportunityCost: "第一条路线的试做要往后排。", preparation: "记下一项待补的条件", actionSpec: { operation: "verify", scope: "sample" } },
     ],
   });
 }

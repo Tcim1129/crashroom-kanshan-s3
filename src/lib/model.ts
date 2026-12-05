@@ -352,6 +352,7 @@ export function buildNarrativeRequest(state: Timeline, contractStyle: NarrativeC
   const instruction = [
     "你是《看山坏结局馆》编剧，根据 userProfile、simulationFacts、priorActions 和 clock 写一幕克制、有现场画面感的模拟短片。只输出单个合法 JSON，不要 Markdown。",
     isAct ? "写当前一幕；遵守用户消息末尾的结构契约。scene 必须以（模拟情景）开头。" : "三幕已结束，只总结实际动作与代价，停在共同观察点，不新增事件或任务。遵守末尾结构契约，scene 必须以（模拟情景）开头。",
+    isAct ? "只要 clock.availableHours 至少有 0.25 小时，分别为 focus 和 focus_b 写一个当前做得到的动作。排不下整项任务时，只做与该侧有关的一小步。已经有草稿不等于已经交付；核对材料用 work，不要将它标为 deliver。" : "结局正文用三句话分别写已经留下的具体产物、另一侧付出的机会成本、截至观察日仍未知的结果。按契约中的目标长度展开。",
     "文风要求（去报告腔）：直接切入具体场景（桌上的题卷、屏幕上的报错、没回复的列表、被切开的节奏），让不同选择导向真正不同的事件与卡点；不要在正文开头像免责报告一样逐条背诵“你仍保留必修课、没有退学、没有通宵”或复述顶部已显示的时间/预算账本（页面栏已展示），只需在情节与选项中自然守住底线即可。",
     "严格事实护栏：只用现实目标短名，不输出 optionA/optionB/simulationFacts 等内部键；不否认已有产物或已做模考，不编造未声明的队友/导师/资助/奖金/官方赛制条款（严禁写“必须公开链接/不接受录屏/提交后不可撤回”等未核实规定）；不把作者行业/专业/科目套到用户身上，不把模拟动作写成现实已发送或已证实；不替用户拍板，禁用“建议你/你应该/最好选择/必然成功”。",
     "时钟与资源护栏：时间标题由程序提供；非终局仅用 countdowns.nowRemainingDays，终局仅用 atObservationRemainingDays，不得混用或跳到截止之后；普通学习/开发/投简历默认 budgetCny=0；跨天安排不得把超过 dailyHours 的耗时写成单晚完成；debug/deliver 须该侧已有产物，仅整理/检查不用 deliver，不足2小时练习用 sample。终局提交媒介须与 simulationFacts.deliveryDescription 一致。",
@@ -403,10 +404,25 @@ export async function generateNarrative(state: Timeline, fetcher: typeof fetch =
         return parsed.success ? parsed.data : null;
       };
       let data = await extractParsed(response);
-      let factIssue="";
-      if ((!data || !narrativeMatchesFacts(data, state,issue=>{factIssue=issue;})) && call.canRetry()) {
-        const retryRes = await callOnce(parseIssue?`结构校验失败：${parseIssue}。逐一修正这些字段，保留未报错内容并返回完整 JSON。`:`事实校验失败：${factIssue||"核对 simulationFacts、clock 与 priorActions"}。不要新增外援、资源、已完成结果或第四幕，不要推翻用户已有事实。evidenceIds 只能来自已有 ID。`);
-        if (retryRes.ok) data = await extractParsed(retryRes);
+      const checkedChoices = (value: z.infer<typeof outputSchema>) => run.current
+        ? validateDynamicChoices(value.dynamicChoices, run.resources, state.userConstraints, context.simulationFacts, context.clock.availableHours)
+        : undefined;
+      let issue = parseIssue;
+      const initialValid = data && narrativeMatchesFacts(data, state, message => { issue = message; }) ? data : null;
+      if (initialValid && run.current && context.clock.availableHours >= 0.25) {
+        const choices = checkedChoices(initialValid);
+        const missing = ["focus", "focus_b"].filter(id => !choices?.some(choice => choice.id === id));
+        if (missing.length) issue = `缺少可执行的 ${missing.join("、")}。为缺失路线写一项符合当前事实的独立动作，耗时最多 ${context.clock.availableHours} 小时。核对现有材料可以用 work/sample；不要虚构提交、反馈或支付。`;
+      }
+      if (issue && call.canRetry()) {
+        const retryRes = await callOnce(`校验反馈：${issue}。按契约目标长度修正；正文过短时补写已知行动留下的记录或仍待核对的问题。保留未报错内容并返回完整 JSON。`).catch(error => {
+          if (!initialValid) throw error;
+          return null;
+        });
+        if (retryRes?.ok) {
+          const revised = await extractParsed(retryRes);
+          data = revised && narrativeMatchesFacts(revised, state) ? revised : initialValid ?? revised;
+        }
       }
       if (!data) {
         console.info("simulation.model.rejected",{stage:"structure",issues:parseIssue||"empty model content"});
@@ -428,9 +444,7 @@ export async function generateNarrative(state: Timeline, fetcher: typeof fetch =
       const validEventTitle = cleanEventTitle && !assessSafety(cleanEventTitle).blocked && !forbiddenExtra.test(cleanEventTitle) ? cleanEventTitle : undefined;
       const cleanSignal = data.discoveredSignal?.trim();
       const validSignal = cleanSignal && !assessSafety(cleanSignal).blocked && !forbiddenExtra.test(cleanSignal) ? cleanSignal : undefined;
-      const validDynamicChoices = run.current
-        ? validateDynamicChoices(data.dynamicChoices, run.resources, state.userConstraints, context.simulationFacts, stepCapacity(context.decisionContext, run.current.act, state.userConstraints.dailyHours,run.history))
-        : undefined;
+      const validDynamicChoices = checkedChoices(data);
       const notices = [
         run.current && !validDynamicChoices ? "AI 情景已生成；未取得可用 AI 选项，本幕改用已校验的规则行动。" : "",
         state.zhihuEvidence.length && data.evidenceIds.length === 0 ? "本幕未声明引用知乎经历，右侧来源仅作独立参考。" : "",
