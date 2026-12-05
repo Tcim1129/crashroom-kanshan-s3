@@ -1,5 +1,5 @@
 import type { FilteredCandidateNote, SourceConditionMatch, UserConstraints, ZhihuEvidence } from "./schemas";
-import { extractUserProfile, isPromoOrInstitutionNoise, type UserProfile } from "./search-query";
+import { extractCoreTerms, extractUserProfile, isPromoOrInstitutionNoise, matchedTopicTerms, type UserProfile } from "./search-query";
 import { authorConditions } from "./conditions";
 import { makeDecisionContext } from "./decision-context";
 import { extractDecisionOptions } from "./premises";
@@ -23,10 +23,20 @@ function extractDomainTerms(text: string): string[] {
     if (w.length >= 3) {
       for (const kw of [
         "黑客松", "六级", "四级", "考试", "独立开发", "程序员", "写代码", "工具站", "网站", "小程序", "软件", "开发",
-        "晋升", "考研", "二战", "秋招", "春招", "校招", "实习", "保研", "科研", "夏令营", "外包", "接单", "二手", "教材", "校园", "全栈", "产品", "原型", "简历", "AI",
+        "晋升", "考研", "研究生", "读研", "二战", "秋招", "春招", "校招", "实习", "offer", "签约", "运营",
+        "跳槽", "创业公司", "国企", "保研", "科研", "夏令营", "外包", "接单", "二手", "教材", "校园", "全栈", "产品", "原型", "简历", "AI",
       ]) {
         if (w.toLowerCase().includes(kw.toLowerCase())) terms.add(kw.toLowerCase());
       }
+    }
+  }
+  for (const syn of matchedTopicTerms(text)) {
+    const ls = syn.toLowerCase();
+    if (!genericWords.has(ls)) terms.add(ls);
+  }
+  if (terms.size <= 1) {
+    for (const core of extractCoreTerms(text)) {
+      if (!genericWords.has(core.toLowerCase())) terms.add(core.toLowerCase());
     }
   }
   return [...terms];
@@ -92,7 +102,7 @@ export function auditSingleSource(
   function sideHits(label: string, terms: string[]) {
     if (cet6.test(label)) return cet6.test(text.normalize("NFKC")) ? ["六级"] : [];
     const hits = terms.filter(term => lower.includes(term));
-    if(/实习|求职|秋招|春招|就业|岗位|简历|投递/u.test(label)&&!/独立开发|做.{0,8}工具/u.test(label)&&/我.{0,50}(?:找工作|投递|面试|简历|入职|应聘)|我的.{0,12}(?:实习|求职)|实习的经历/u.test(text)&&!hits.length)hits.push("求职经历");
+    if(/实习|求职|秋招|春招|校招|就业|岗位|运营岗|产品岗|研发岗|技术岗|offer|签约|入职|跳槽|简历|投递/iu.test(label)&&!/独立开发|做.{0,8}工具/u.test(label)&&/我.{0,50}(?:找工作|投递|面试|简历|入职|应聘|签.{0,4}offer|拿.{0,4}offer|跳槽)|我的.{0,12}(?:实习|求职|offer)|实习的经历/iu.test(text)&&!hits.length)hits.push("求职经历");
     return hits;
   }
   const hitsA = sideHits(profile.optionA, termsA);
@@ -156,9 +166,18 @@ export function auditSingleSource(
   const context=makeDecisionContext(constraints,extractDecisionOptions(constraints));
   for(const duration of author.durations){
     const sides=(["optionA","optionB"] as const).filter(side=>(side==="optionA"?hitsA:hitsB).length);
-    for(const side of sides){const goal=context.options[side];const window=goal.deadlineDays??constraints.horizonDays;
-      if(window&&duration.minDays>window)diffConditions.push(`作者自述准备${duration.label}；你这一侧「${goal.label.slice(0,22)}」仅有${window}天，不能直接照搬其准备条件`);
-      else if(!window)missingInfo.push(`作者自述准备${duration.label}；你给的是${constraints.timeHours}小时总投入，准备跨度未说明，不能认定相同`);
+    const exceeded=sides
+      .map(side=>({side,goal:context.options[side],window:context.options[side].deadlineDays??constraints.horizonDays}))
+      .filter((entry):entry is {side:"optionA"|"optionB";goal:typeof context.options.optionA;window:number}=>Boolean(entry.window&&duration.minDays>entry.window));
+    if(exceeded.length===2&&exceeded[0].window===exceeded[1].window){
+      diffConditions.push(`作者自述准备${duration.label}；你本轮设定仅有${exceeded[0].window}天，不能直接照搬其准备条件`);
+    }else{
+      for(const entry of exceeded){
+        diffConditions.push(`作者自述准备${duration.label}；你这一侧「${entry.goal.label.slice(0,22)}」仅有${entry.window}天，不能直接照搬其准备条件`);
+      }
+    }
+    if(sides.some(side=>!(context.options[side].deadlineDays??constraints.horizonDays))){
+      missingInfo.push(`作者自述准备${duration.label}；你给的是${constraints.timeHours}小时总投入，准备跨度未说明，不能认定相同`);
     }
   }
   if (authorLongTerm && !author.durations.length && (constraints.horizonDays ?? 30) <= 30 && constraints.timeHours <= 48) {
@@ -274,15 +293,32 @@ export function filterAndAuditEvidence(
 
   scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
   const seenAuthors = new Set<string>();
+  const seenTitles = new Set<string>();
+  const normTitle = (title: string) =>
+    title.replace(/\s*-\s*知乎$/u, "").replace(/[\s？?！!。，,：:（）()「」""''·]+/gu, "").toLowerCase();
   const kept: ZhihuEvidence[] = [];
   // Reserve the best available reference for each side before filling remaining slots.
   const reserved=["optionA","optionB"].map(side=>scored.find(e=>e.item.conditionMatch?.coveredSides?.includes(side as "optionA"|"optionB"))).filter((e):e is typeof scored[number]=>Boolean(e));
-  for (const entry of [...reserved,...scored]) {
-    const key = entry.item.author.trim().toLowerCase();
-    if (seenAuthors.has(key)) continue;
-    seenAuthors.add(key);
+  const pool = [...reserved, ...scored];
+  // Pass 1: distinct authors AND distinct question/article titles to avoid side-by-side identical titles.
+  for (const entry of pool) {
+    const authorKey = entry.item.author.trim().toLowerCase();
+    const titleKey = normTitle(entry.item.title);
+    if (seenAuthors.has(authorKey) || (titleKey && seenTitles.has(titleKey))) continue;
+    seenAuthors.add(authorKey);
+    if (titleKey) seenTitles.add(titleKey);
     kept.push(entry.item);
     if (kept.length >= 4) break;
+  }
+  // Pass 2: if fewer than 2 distinct-title posts exist, allow another author under the same question.
+  if (kept.length < 2) {
+    for (const entry of pool) {
+      const authorKey = entry.item.author.trim().toLowerCase();
+      if (seenAuthors.has(authorKey)) continue;
+      seenAuthors.add(authorKey);
+      kept.push(entry.item);
+      if (kept.length >= 2) break;
+    }
   }
 
   return { kept, filteredOutNotes: filteredOutNotes.slice(0, 10) };

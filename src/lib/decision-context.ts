@@ -49,12 +49,12 @@ export function goalKind(text: string): GoalKind {
         return "freelance";
     if (/保研|科研|论文|导师|夏令营/u.test(text))
         return "research";
-    if (/六级|四级|考研|二战|期末|考试|备考/u.test(text))
+    if (/六级|四级|考研|研究生|读研|考硕|考公|考编|二战|期末|考试|备考/u.test(text))
         return "exam";
-    if (/实习|求职|秋招|春招|校招|岗位|简历|投递/u.test(text) && !/开发|做.{0,8}工具/u.test(text))
-        return "job";
-    if (/晋升|述职|主业|原岗位/u.test(text))
+    if (/晋升|述职|主业|原岗位/u.test(text) && !/跳槽|创业公司|离职/u.test(text))
         return "promotion";
+    if (/实习|求职|秋招|春招|校招|岗位|运营岗|产品岗|研发岗|技术岗|offer|签约|入职|跳槽|转岗|转行|创业公司|简历|投递/iu.test(text) && !/开发|做.{0,8}工具/u.test(text))
+        return "job";
     if (/黑客松|hackathon|竞赛|比赛/iu.test(text))
         return "competition";
     if (/开发|产品|小程序|工具|网站|副业/u.test(text))
@@ -73,7 +73,7 @@ function count(raw: string) {
     }
     return d[raw] ?? 0;
 }
-export function subjectTerms(text: string) { return ["黑客松", "hackathon", "六级", "四级", "考研", "二战", "秋招", "春招", "实习", "保研", "科研", "夏令营", "外包", "独立开发", "晋升", "期末"].filter(x => text.toLowerCase().includes(x)); }
+export function subjectTerms(text: string) { return ["黑客松", "hackathon", "六级", "四级", "考研", "研究生", "读研", "二战", "秋招", "春招", "实习", "offer", "保研", "科研", "夏令营", "外包", "独立开发", "晋升", "期末"].filter(x => text.toLowerCase().includes(x)); }
 function deadlineFor(label: string, decision: string) {
     const terms = subjectTerms(label);
     const clauses = decision.normalize("NFKC").split(/[，,。；;？?]/u);

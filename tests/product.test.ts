@@ -2,7 +2,7 @@ import { narrativeExample } from "../src/lib/model-contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditSingleSource } from "../src/lib/evidence";
 import { extractDecisionOptions } from "../src/lib/premises";
-import { searchQuery } from "../src/lib/search-query";
+import { queryPreservesDecision, searchQuery } from "../src/lib/search-query";
 import { createTimeline, applyChoice, reloadTimeline, canFollowAction, withNarrative } from "../src/lib/timeline";
 import { deriveDualTrackDiff } from "../src/lib/analytics";
 import { deriveSimulationFacts } from "../src/lib/decision-context";
@@ -16,6 +16,83 @@ afterEach(() => vi.unstubAllEnvs());
 const source = (excerpt: string): ZhihuEvidence => ({id:"zhihu:123",title:"我做简历工具的经历",author:"合成夹具作者",url:"https://zhuanlan.zhihu.com/p/123",excerpt,excerptKind:"provider_search_excerpt",selfReportCandidate:true,disclaimer:"公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"});
 
 describe("产品审查回归：真实条件、行动与后果", () => {
+  it("中文口语拆分：纠结是…还是…、前置副词还是、尾随原因都不混进方案（2026-12-05 线上走查）", () => {
+    const split = (decision: string) => extractDecisionOptions({ ...base, category: "求职", decision });
+    const startup = split("我在国企工作五年，纠结是跳到一家创业公司做运营负责人，还是留在国企等晋升？家里希望我稳定。");
+    expect(startup.optionA).toBe("跳到一家创业公司做运营负责人");
+    expect(startup.optionB).toBe("留在国企等晋升");
+    const grad = split("我大四，很纠结，是全力备考本专业研究生还是先签互联网运营岗 offer，因为秋招快结束了。");
+    expect(grad.optionA).toBe("全力备考本专业研究生");
+    expect(grad.optionB).toBe("签互联网运营岗 offer");
+    const adverb = split("我还是想稳一点，到底是考研还是工作？");
+    expect(adverb).toEqual({ optionA: expect.stringContaining("考研"), optionB: expect.stringContaining("工作") });
+    expect(adverb.optionA).not.toMatch(/稳一点|到底|^是/);
+    for (const option of [startup, grad, adverb].flatMap(o => [o.optionA, o.optionB])) expect(option).not.toMatch(/纠结|家里|因为|秋招快/);
+    // Existing phrasing stays stable.
+    expect(split("4天冲黑客松，还是准备9天后的六级考试？").optionB).toBe("准备9天后的六级考试");
+  });
+  it("检索词守卫支持同义主题与核心词，不靠 slice(-4) 误杀自然词；来源覆盖同步认出研究生↔考研（2026-12-05）", () => {
+    const gradVsOffer: UserConstraints = {
+      ...base,
+      category: "求职",
+      decision: "我大四，纠结是全力备考本专业研究生，还是先签已经拿到的互联网运营岗 offer？家里希望我读研。",
+    };
+    for (const q of [
+      "考研 秋招 offer 取舍 亲身经历",
+      "考研还是签offer 亲身经历 复盘",
+      "大学生 考研 互联网运营岗 offer 亲身经历",
+      "全力备考本专业研究生 签互联网运营岗offer 秋招 亲身经历",
+    ]) {
+      expect(queryPreservesDecision(q, gradVsOffer)).toBe(true);
+    }
+    // Dropping either concrete side must still be rejected.
+    expect(queryPreservesDecision("大学生 考研 亲身经历 复盘", gradVsOffer)).toBe(false);
+    expect(queryPreservesDecision("大学生 秋招 互联网运营 offer 亲身经历", gradVsOffer)).toBe(false);
+    // Novel non-preset decisions rely on extracted core terms, not mechanical slice(-4).
+    const cafeVsShop: UserConstraints = { ...base, category: "项目选择", decision: "纠结是去大理开一家社区咖啡馆，还是回老家继承五金店？" };
+    expect(queryPreservesDecision("开咖啡馆 回老家 五金店 亲身经历", cafeVsShop)).toBe(true);
+    expect(queryPreservesDecision("开咖啡馆 亲身经历", cafeVsShop)).toBe(false);
+    // Matched Zhihu post 「秋招已经签了offer,该不该放弃考研?」 must cover BOTH optionA (研究生) and optionB (offer),
+    // and a shared 30-day horizon MUST NOT emit duplicated duration warnings across both sides.
+    const post: ZhihuEvidence = {
+      ...source("我当年秋招签了互联网运营offer，准备了3个月才搞定转行，备考到十一月发现时间精力被切碎，最后算清违约金与复试风险才定下来。"),
+      title: "秋招已经签了offer,该不该放弃考研?",
+    };
+    const audited = auditSingleSource(post, { ...gradVsOffer, horizonDays: 30 });
+    expect(audited.kept).toBe(true);
+    if (audited.kept) {
+      expect(audited.match.coveredSides).toEqual(["optionA", "optionB"]);
+      const durationDiffs = audited.match.diffConditions.filter((d) => d.includes("准备3个月"));
+      expect(durationDiffs).toHaveLength(1);
+    }
+  });
+  it("非花费类决定不向模型检索词塞入零预算噪声，同类同名问答优先去重展示（2026-12-05）", async () => {
+    vi.stubEnv("LLM_BASE_URL", "https://example.invalid/v1");
+    vi.stubEnv("LLM_API_KEY", "test");
+    vi.stubEnv("LLM_MODEL", "test");
+    const gradVsOffer: UserConstraints = {
+      ...base,
+      category: "求职",
+      budgetCny: 0,
+      decision: "我大四，纠结是全力备考本专业研究生，还是先签已经拿到的互联网运营岗 offer？",
+    };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({ choices: [{ message: { content: JSON.stringify({ query: "大四 考研 互联网运营offer 零预算 亲身经历" }) } }] }),
+    );
+    const refined = await refineSearchQuery(gradVsOffer, fetcher);
+    expect(refined).toBe("大四 考研 互联网运营offer 亲身经历");
+    const sentPayload = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body ?? "{}"));
+    expect(sentPayload.messages[1].content).not.toContain("budgetTier");
+    expect(sentPayload.messages[1].content).not.toContain("零预算");
+    // Duplicate titles from different authors should not appear side-by-side when distinct titles exist.
+    const { filterAndAuditEvidence } = await import("../src/lib/evidence");
+    const sameTitle1: ZhihuEvidence = { ...source("我当年转行互联网运营拿了offer，自己整理简历复盘。"), id: "zhihu:t1", author: "小雨", title: "该如何零经验转行互联网运营? - 知乎" };
+    const sameTitle2: ZhihuEvidence = { ...source("我零经验面了五家拿到互联网运营offer，复盘一下。"), id: "zhihu:t2", author: "慕小北", title: "该如何零经验转行互联网运营？" };
+    const distinctTitle: ZhihuEvidence = { ...source("我当年秋招签了offer放弃考研，算清了违约成本。"), id: "zhihu:t3", author: "阿深", title: "秋招已经签了offer,该不该放弃考研? - 知乎" };
+    const filtered = filterAndAuditEvidence([sameTitle1, sameTitle2, distinctTitle], gradVsOffer);
+    expect(filtered.kept.map((e) => e.id)).not.toEqual(expect.arrayContaining(["zhihu:t1", "zhihu:t2"]));
+    expect(filtered.kept.some((e) => e.id === "zhihu:t3")).toBe(true);
+  });
   it("不把四级改成六级，检索保留独立开发和外包两边", () => {
     expect(searchQuery({...base,decision:"2天后黑客松截止，30天后四级，继续比赛还是复习四级？"})).not.toContain("六级");
     const q=searchQuery({...base,category:"项目选择",decision:"在职周末独立开发，还是接前端外包？"});

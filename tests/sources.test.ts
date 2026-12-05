@@ -99,6 +99,9 @@ describe("来源为个人经历线索，不把公告当自述", () => {
     expect(res.zhihuEvidence).toHaveLength(1);
     expect(res.zhihuEvidence[0].author).toBe("BulkPictools");
     expect(res.filteredOutNotes?.length).toBe(3);
+    // Regression (2026-12-05): missing-side coverage must candidly explain scarcity rather than sounding like search broke.
+    expect(res.message).toContain("公开个人复盘较少");
+    expect(res.message).toContain("检索正常");
 
     const cm = res.zhihuEvidence[0].conditionMatch!;
     expect(cm.sameConditions.some((s) => s.includes("在职"))).toBe(true);

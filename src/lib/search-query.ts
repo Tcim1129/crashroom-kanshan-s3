@@ -111,24 +111,114 @@ export function searchQuery(constraints: UserConstraints) {
   return tokens.filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
-const subjects = ["黑客松", "六级", "四级", "独立开发", "外包", "晋升", "保研", "科研", "夏令营", "实习", "二战考研", "考研", "秋招", "春招", "求职", "AI简历工具", "期末"];
+const subjects = [
+  "黑客松", "六级", "四级", "独立开发", "外包", "晋升", "保研", "科研", "夏令营",
+  "实习", "二战考研", "考研", "研究生", "读研", "秋招", "春招", "求职", "offer",
+  "AI简历工具", "期末", "考公", "跳槽", "创业公司", "国企",
+];
+
+/**
+ * Shared semantic topic groups used by query-preservation, Zhihu side-coverage,
+ * and evidence-influence extraction. Terms inside a group may paraphrase each
+ * other (e.g. 「研究生」↔「考研」, 「运营岗 offer」↔「秋招/签约/求职」), while
+ * mutually-exclusive pairs (四级≠六级, 春招≠秋招) remain strictly separated.
+ */
+export const TOPIC_SYNONYM_GROUPS: ReadonlyArray<readonly string[]> = [
+  ["二战考研", "二战"],
+  ["考研", "研究生", "读研", "考硕", "硕研", "复试", "调剂"],
+  ["保研", "推免", "夏令营"],
+  ["科研", "论文", "实验室", "课题"],
+  ["黑客松", "hackathon", "编程比赛", "竞赛"],
+  ["六级", "cet6", "cet-6"],
+  ["四级", "cet4", "cet-4"],
+  ["考公", "公务员", "考编", "事业编", "选调"],
+  ["独立开发", "个人开发", "独立产品", "工具站", "小程序", "saas"],
+  ["AI简历工具", "简历工具"],
+  ["外包", "接单", "私活"],
+  ["秋招", "校招"],
+  ["春招"],
+  ["offer", "签约", "签offer", "三方", "入职", "求职", "就业", "找工作", "应聘", "运营岗", "产品岗", "研发岗", "技术岗", "职能岗"],
+  ["实习"],
+  ["跳槽", "换工作", "离职", "裸辞", "转行", "转岗"],
+  ["创业公司", "创业", "初创"],
+  ["国企", "央企", "体制内"],
+  ["晋升", "升职", "留任", "涨薪"],
+  ["期末", "必修课", "绩点", "课程"],
+];
+
+export function matchedTopicGroups(text: string): Array<readonly string[]> {
+  const lower = text.normalize("NFKC").toLowerCase();
+  return TOPIC_SYNONYM_GROUPS.filter((group) =>
+    group.some((term) => lower.includes(term.toLowerCase())),
+  );
+}
+
+export function matchedTopicTerms(text: string): string[] {
+  return [...new Set(matchedTopicGroups(text).flat())];
+}
+
+const CORE_FILLER_WORDS = new Set([
+  "全力", "已经", "拿到", "一个", "一家", "这个", "那个", "自己", "目前", "现在", "继续", "优先", "准备",
+  "推进", "开始", "发展", "选择", "方案", "方向", "机会", "问题", "学习", "工作", "生活", "日常", "本专业",
+]);
+
+/**
+ * Fallback noun/topic extractor when a side does not hit any predefined topic
+ * group. Replaces raw `slice(-4)` (which sliced fragments like 「业研究生」).
+ */
+export function extractCoreTerms(side: string): string[] {
+  const cleaned = side
+    .normalize("NFKC")
+    .replace(/[0-9零一二两三四五六七八九十百千万]+\s*(?:小时|分钟|天|周|月|年|元|块)/gu, " ")
+    .replace(/(?:全力|已经|拿到|一个|一家|这个|那个|本专业|要不要|是否|优先准备|优先|先|继续|准备|推进|直接|干脆|留在|跳到|去做|去|做|签|考|冲|的|了|和|与|把|给|等)/gu, " ")
+    .trim();
+  const chunks = cleaned
+    .split(/[^a-zA-Z0-9\u4e00-\u9fff]+/u)
+    .map((c) => c.trim())
+    .filter((c) => c.length >= 2 && !CORE_FILLER_WORDS.has(c));
+  const out = new Set<string>();
+  for (const chunk of chunks) {
+    if (/^[a-zA-Z0-9]+$/.test(chunk)) {
+      out.add(chunk.toLowerCase());
+      continue;
+    }
+    out.add(chunk);
+    if (chunk.length >= 4) {
+      for (const stem of [chunk.slice(0, 2), chunk.slice(0, 3), chunk.slice(-2), chunk.slice(-3)]) {
+        if (stem.length >= 2 && !CORE_FILLER_WORDS.has(stem)) out.add(stem);
+      }
+    }
+  }
+  return [...out];
+}
+
 export function decisionSubjects(text: string) {
-  return subjects.filter(word => text.includes(word)).filter(word => word !== "考研" || !text.includes("二战考研"));
+  const lower = text.normalize("NFKC").toLowerCase();
+  return subjects
+    .filter((word) => lower.includes(word.toLowerCase()))
+    .filter((word) => word !== "考研" || !lower.includes("二战考研"));
 }
 
 /** A refinement is optional. Losing a concrete side is worse than a longer query. */
 export function queryPreservesDecision(query: string, constraints: UserConstraints) {
   const options = extractDecisionOptions(constraints);
+  const lowerQuery = query.normalize("NFKC").toLowerCase();
+  const compactQuery = lowerQuery.replace(/\s+/gu, "");
   for (const side of [options.optionA, options.optionB]) {
-    const terms = decisionSubjects(side);
-    if (terms.length && !terms.some(term => query.toLowerCase().includes(term.toLowerCase()))) return false;
-    if (!terms.length) {
-      const clean=side.replace(/[\s，,。！？!?]/gu,"").replace(/^(?:优先|先|继续|准备|推进|要不要|是否)/u,"");
-      if(clean.length>=4&&!query.replace(/\s/gu,"").includes(clean.slice(-4)))return false;
+    const groups = matchedTopicGroups(side);
+    if (groups.length > 0) {
+      if (!groups.some((group) => group.some((term) => lowerQuery.includes(term.toLowerCase())))) {
+        return false;
+      }
+    } else {
+      const coreTerms = extractCoreTerms(side);
+      if (coreTerms.length > 0 && !coreTerms.some((term) => compactQuery.includes(term.toLowerCase()))) {
+        return false;
+      }
     }
   }
   const original = `${constraints.decision} ${options.optionA} ${options.optionB}`;
-  for (const [a,b] of [["四级","六级"],["春招","秋招"]]) {
+  for (const [a, b] of [["四级", "六级"], ["春招", "秋招"]]) {
     if (original.includes(a) && !original.includes(b) && query.includes(b)) return false;
     if (original.includes(b) && !original.includes(a) && query.includes(a)) return false;
   }
@@ -144,10 +234,11 @@ export function buildSearchQueries(c: UserConstraints, combined=searchQuery(c)) 
   const prefix=[p.role==="在职"?"在职":p.role==="在校学生"?"大学生":"",p.schedule==="业余/周末"?scheduleSearchTerms(c,p):""].filter(Boolean).join(" ");
   const sideQuery=(side:string)=>{
     const head=side.split(/[，,；;]/u)[0];
-    const subjects=decisionSubjects(head);
+    const sideSubjects=decisionSubjects(head);
+    const expandedSubjects=[...new Set(sideSubjects.flatMap(s=>/^(?:研究生|读研)$/u.test(s)?["考研",s]:[s]))];
     const cleaned=head.replace(/[\d]+\s*(?:天|小时|元)(?:后|内)?/gu," ").replace(/^(?:优先准备|优先|先|继续|准备|用周末和低预算|后|的|内)+/u,"").trim();
-    const hint=/六级|四级|考研|考试/u.test(head)?"考前准备 真题":/黑客松|竞赛|比赛/u.test(head)?"个人参赛 准备过程":"";
-    return `${prefix} ${subjects.length?subjects.join(" "):cleaned.slice(0,38)} ${hint} 亲身经历 复盘`.trim().replace(/\s+/gu," ");
+    const hint=/六级|四级|考研|研究生|读研|考试/u.test(head)?"考前准备 真题":/黑客松|竞赛|比赛/u.test(head)?"个人参赛 准备过程":"";
+    return `${prefix} ${expandedSubjects.length?expandedSubjects.join(" "):cleaned.slice(0,38)} ${hint} 亲身经历 复盘`.trim().replace(/\s+/gu," ");
   };
   return [...new Set([combined,sideQuery(p.optionA),sideQuery(p.optionB)])].slice(0,3);
 }

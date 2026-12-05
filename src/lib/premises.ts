@@ -23,6 +23,33 @@ function cleanPhrase(raw: string): string {
     .trim();
 }
 
+/**
+ * Locate the sentence that actually poses the choice, then split it once.
+ * - An explicit marker (纠结是 / 拿不定主意 / 犹豫) scopes the question to what follows it.
+ * - Otherwise the last sentence that contains a connector is the question.
+ * - Option B stops at the sentence end or a trailing reason clause (“，因为…”).
+ * - Earlier adverbial “还是” (“我还是想…”) never becomes the split point.
+ */
+export function splitDecisionSentence(text: string): { left: string; right: string } | null {
+  const marker = [...text.matchAll(/(?:在?纠结(?:的是|在于|是)?|拿不定主意|犹豫(?:的是|是)?)[：:，,\s]*(?:要不要|到底(?:是)?)?/gu)].at(-1);
+  const scoped = marker?.index !== undefined ? text.slice(marker.index + marker[0].length) : text;
+  const sentences = scoped.split(/[。！!？?；;]/u).map(s => s.trim()).filter(Boolean);
+  const connector = /还是|\bvs\b\.?|或者/iu;
+  const sentence = marker ? sentences.find(s => connector.test(s)) : [...sentences].reverse().find(s => connector.test(s));
+  if (!sentence) return null;
+  const kind = /还是/u.test(sentence) ? /还是/gu : /\bvs\b\.?/iu.test(sentence) ? /\bvs\b\.?/giu : /或者/gu;
+  // Prefer the last connector whose left side is not a bare adverb (“我还是想”).
+  const hits = [...sentence.matchAll(kind)];
+  for (const hit of hits.reverse()) {
+    const before = sentence.slice(0, hit.index).replace(/[，,\s]+$/u, "");
+    const after = sentence.slice(hit.index! + hit[0].length).replace(/^[，,\s]+/u, "");
+    const left = marker ? before : before.split(/[，,]/u).filter(Boolean).at(-1) ?? before;
+    const right = after.split(/[，,]\s*(?=因为|由于|但是|但|可是|不过|毕竟|主要是|家里|目前|现在|我)/u)[0];
+    if (left.replace(/^(?:我|到底|究竟|是)+/u, "").trim().length >= 2 && right.trim().length >= 2) return { left, right };
+  }
+  return null;
+}
+
 const categoryDefaults: Record<UserConstraints["category"], DecisionOptions> = {
   竞赛: { optionA: "集中推进竞赛最小可演示原型", optionB: "保住日常学习/考试节奏，仅核对竞赛门槛" },
   项目选择: { optionA: "推进新项目最小验证版", optionB: "稳住课程与实习准备，暂缓扩大开发" },
@@ -38,14 +65,15 @@ export function extractDecisionOptions(constraints: Pick<UserConstraints, "decis
     };
   }
   const text = constraints.decision.trim().replace(/\s+/g, " ");
-  const splitMatch = text.match(/^(.{2,90}?)[，,\s]*(?:还是|或者|vs\.?|VS\.?|还是先|还是直接)[，,\s]*(.{2,90}?)[？?。！!]*$/u);
-  if (splitMatch) {
+  const split = splitDecisionSentence(text);
+  if (split) {
     // Background remains in userConstraints.decision. A choice names a future action,
     // rather than swallowing every earlier sentence and every completed task.
-    const left = splitMatch[1].split(/[。！!；;]/u).filter(Boolean).at(-1) ?? splitMatch[1];
-    const actionTail = left.split(/[，,]/u).filter(Boolean).at(-1) ?? left;
-    const a = cleanPhrase(actionTail).replace(/^(?:我|大[一二三四]|研[一二三]|工作[一二三四五六七八九十\d]+年)[，,\s]*/u, "").trim();
-    const b = cleanPhrase(splitMatch[2]);
+    const a = cleanPhrase(split.left)
+      .replace(/^(?:我|大[一二三四]|研[一二三]|工作[一二三四五六七八九十\d]+年)[，,\s]*/u, "")
+      .replace(/^(?:到底|究竟)?是(?!否)/u, "")
+      .trim();
+    const b = cleanPhrase(split.right);
     if (a.length >= 2 && b.length >= 2) {
       return {
         optionA: groundSubject(constraints.optionA?.trim() || a,text).slice(0, 120),
@@ -86,7 +114,7 @@ export function buildRiskPremises(
   for(const [side,label] of Object.entries(options)) {
     if(premises.length>=3)break;
     if(influences.some(i=>i.side===side))continue;
-    const isExam=/六级|四级|考研|考试|备考|期末/u.test(label);
+    const isExam=/六级|四级|考研|研究生|读研|考硕|考公|考编|考试|备考|期末/u.test(label);
     premises.push({id:`prem-${premises.length+1}`,statement:isExam?`我还缺少「${clip(label,32)}」的限时作答与错因记录，当前薄弱环节尚不明确`:`我还没用最小试做核清「${clip(label,32)}」现有产物与最小交付的差距`,origin:"rule_baseline",relevance:"这是待用户核对的通用问题，没有匹配的来源片段时不挂靠知乎答主。",userStatus:"unknown"});
   }
   if(premises.length<3)premises.push({id:`prem-${premises.length+1}`,statement:`我还没把两边的实际任务按每天可投入时段排过，是否能守住底线（${clip(constraints.stopLoss,40)}）尚不明确`,origin:"rule_baseline",relevance:"先对最小任务测耗时，再比较留给另一侧的窗口，不把模拟预留当作现实核实。",userStatus:"unknown"});

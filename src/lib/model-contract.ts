@@ -11,14 +11,17 @@ export const narrativeLimits = {
   label: [6, 22], costReason: [12, 34], opportunityCost: [8, 26],
   preparation: [6, 20], takeaway: [12, 30],
 } as const;
+export const narrativeSceneTarget = narrativeLimits.scene[0];
+// Chinese carries more meaning per character than the advertised target implies.
+// The model is asked for the full target range, but acceptance only enforces a
+// readable floor; short-but-valid prose is nudged once instead of being discarded.
+export const acceptanceFloors = {
+  scene: 32, ending: 32, tension: 8, eventTitle: 3, discoveredSignal: 6,
+  kanshanLine: 4, kanshanReplyLine: 6, label: 4, costReason: 6,
+  opportunityCost: 4, preparation: 4, takeaway: 4,
+} as const;
+export type NarrativeSchemaMode = "contract" | "accept";
 const text = ([min, max]: readonly [number, number]) => z.string().trim().min(min).max(max);
-const common = {
-  tension: text(narrativeLimits.tension),
-  evidenceIds: z.array(z.string().min(1).max(150)).max(4),
-  usedInfluenceIds: z.array(z.string().min(1).max(180)).max(4),
-  kanshanLine: text(narrativeLimits.kanshanLine).optional(),
-  kanshanReplyLine: text(narrativeLimits.kanshanReplyLine).optional(),
-};
 const targetSides = { focus: "optionA", focus_b: "optionB", pause: "hold" } as const;
 type ChoiceIssue = { path?: string[]; message: string };
 // Zod refinements are not serialised into JSON Schema. Keep executable checks
@@ -29,26 +32,49 @@ export const choiceContractRules: Array<{ id: string; description: string; issue
   { id: "pause-cost", description: "pause 必须零耗时、零预算", issue: value => value.id === "pause" && (value.timeHours !== 0 || value.budgetCny !== 0) ? { message: "pause 必须零耗时、零预算" } : null },
   { id: "verify-cost", description: "verify 必须零预算", issue: value => value.id === "verify" && value.budgetCny !== 0 ? { path: ["budgetCny"], message: "verify 必须零预算" } : null },
 ];
-export const generatedChoiceSchema = dynamicChoiceSchema.extend({
-  label: text(narrativeLimits.label), costReason: text(narrativeLimits.costReason),
-  opportunityCost: text(narrativeLimits.opportunityCost), preparation: text(narrativeLimits.preparation),
-}).superRefine((value, ctx) => {
-  for (const rule of choiceContractRules) { const issue = rule.issue(value); if (issue) ctx.addIssue({ code: "custom", ...issue }); }
-});
-const actOutputSchema = z.strictObject({
-    scene: text(narrativeLimits.scene).startsWith(SIMULATION_PREFIX), ...common,
-    eventTitle: text(narrativeLimits.eventTitle).optional(),
-    discoveredSignal: text(narrativeLimits.discoveredSignal).optional(),
-    dynamicChoices: z.array(generatedChoiceSchema).min(2).max(4).refine(v => new Set(v.map(c => c.id)).size === v.length, "选项 ID 不得重复").optional(),
-    sourceHighlights: z.array(z.strictObject({ id: z.string().min(1).max(150), takeaway: text(narrativeLimits.takeaway) })).max(4).optional(),
+function buildChoiceSchema(mode: NarrativeSchemaMode) {
+  const r = (field: "label" | "costReason" | "opportunityCost" | "preparation") =>
+    mode === "accept" ? [acceptanceFloors[field], narrativeLimits[field][1]] as const : narrativeLimits[field];
+  return dynamicChoiceSchema.extend({
+    label: text(r("label")), costReason: text(r("costReason")),
+    opportunityCost: text(r("opportunityCost")), preparation: text(r("preparation")),
+  }).superRefine((value, ctx) => {
+    for (const rule of choiceContractRules) { const issue = rule.issue(value); if (issue) ctx.addIssue({ code: "custom", ...issue }); }
   });
-const endingOutputSchema = z.strictObject({ scene: text(narrativeLimits.ending).startsWith(SIMULATION_PREFIX), ...common });
-export function narrativeOutputSchema(isAct: true): typeof actOutputSchema;
-export function narrativeOutputSchema(isAct: false): typeof endingOutputSchema;
-export function narrativeOutputSchema(isAct: boolean): typeof actOutputSchema | typeof endingOutputSchema;
-export function narrativeOutputSchema(isAct: boolean) {
-  return isAct ? actOutputSchema : endingOutputSchema;
 }
+export const generatedChoiceSchema = buildChoiceSchema("accept");
+function buildSchemas(mode: NarrativeSchemaMode) {
+  const floor = (field: keyof typeof acceptanceFloors, range: readonly [number, number]) =>
+    mode === "accept" ? [acceptanceFloors[field], range[1]] as const : range;
+  const common = {
+    tension: text(floor("tension", narrativeLimits.tension)),
+    evidenceIds: z.array(z.string().min(1).max(150)).max(4),
+    usedInfluenceIds: z.array(z.string().min(1).max(180)).max(4),
+    kanshanLine: text(floor("kanshanLine", narrativeLimits.kanshanLine)).optional(),
+    kanshanReplyLine: text(floor("kanshanReplyLine", narrativeLimits.kanshanReplyLine)).optional(),
+  };
+  const act = z.strictObject({
+    scene: text(floor("scene", narrativeLimits.scene)).startsWith(SIMULATION_PREFIX), ...common,
+    eventTitle: text(floor("eventTitle", narrativeLimits.eventTitle)).optional(),
+    discoveredSignal: text(floor("discoveredSignal", narrativeLimits.discoveredSignal)).optional(),
+    dynamicChoices: z.array(buildChoiceSchema(mode)).min(2).max(4).refine(v => new Set(v.map(c => c.id)).size === v.length, "选项 ID 不得重复").optional(),
+    sourceHighlights: z.array(z.strictObject({ id: z.string().min(1).max(150), takeaway: text(floor("takeaway", narrativeLimits.takeaway)) })).max(4).optional(),
+  });
+  const ending = z.strictObject({ scene: text(floor("ending", narrativeLimits.ending)).startsWith(SIMULATION_PREFIX), ...common });
+  return { act, ending };
+}
+const schemas = { contract: buildSchemas("contract"), accept: buildSchemas("accept") };
+type ActSchema = typeof schemas.accept.act;
+type EndingSchema = typeof schemas.accept.ending;
+/** `contract` is what the model is asked to write; `accept` (default) is what the engine keeps. */
+export function narrativeOutputSchema(isAct: true, mode?: NarrativeSchemaMode): ActSchema;
+export function narrativeOutputSchema(isAct: false, mode?: NarrativeSchemaMode): EndingSchema;
+export function narrativeOutputSchema(isAct: boolean, mode?: NarrativeSchemaMode): ActSchema | EndingSchema;
+export function narrativeOutputSchema(isAct: boolean, mode: NarrativeSchemaMode = "accept") {
+  return isAct ? schemas[mode].act : schemas[mode].ending;
+}
+const actOutputSchema = schemas.accept.act;
+const endingOutputSchema = schemas.accept.ending;
 export type GeneratedAct = z.infer<typeof actOutputSchema>;
 export type GeneratedEnding = z.infer<typeof endingOutputSchema>;
 export type GeneratedNarrative = GeneratedAct | GeneratedEnding;
@@ -73,7 +99,7 @@ export function narrativeContract(isAct: boolean, style: NarrativeContractStyle=
   const lengths={scene:isAct?narrativeLimits.scene:narrativeLimits.ending,tension:narrativeLimits.tension,kanshanLine:narrativeLimits.kanshanLine,kanshanReplyLine:narrativeLimits.kanshanReplyLine,
     ...(isAct?{eventTitle:narrativeLimits.eventTitle,discoveredSignal:narrativeLimits.discoveredSignal,"dynamicChoices[].label":narrativeLimits.label,"dynamicChoices[].costReason":narrativeLimits.costReason,"dynamicChoices[].opportunityCost":narrativeLimits.opportunityCost,"dynamicChoices[].preparation":narrativeLimits.preparation,"sourceHighlights[].takeaway":narrativeLimits.takeaway}:{})};
   if(style==="supported")return [
-    `输出必须满足 JSON Schema：${schemaContract(narrativeOutputSchema(isAct))}`,
+    `输出必须满足 JSON Schema：${schemaContract(narrativeOutputSchema(isAct, "contract"))}`,
     `完整结构示例（只说明形状，内容和耗时按当前数据重写）：${JSON.stringify(narrativeExample(isAct))}`,
     ...(isAct?[choiceContractRules.map(rule=>rule.description).join("；")+"；timeHours 为 0.25 的倍数且在本幕可用时段内。"]:[]),
     Object.entries(lengths).map(([field,[min,max]])=>`${field}：${min}–${max}字符，目标约${Math.round((min+max)/2)}字符`).join("；"),
@@ -81,7 +107,7 @@ export function narrativeContract(isAct: boolean, style: NarrativeContractStyle=
   ].join("\n");
   const skeleton = { scene: "（模拟情景）<现场、阻力与待选行动>", tension: "<本幕取舍>", evidenceIds: [], usedInfluenceIds: [],
     ...(isAct ? { dynamicChoices: [{ id: "focus", targetSide: "optionA", label: "<具体动作>", timeHours: 0.25, budgetCny: 0, costReason: "<耗时依据>", opportunityCost: "<另一侧代价>", preparation: "<留下的记录>", actionSpec: { operation: "work", scope: "sample" } }] } : {}) };
-  const structure=JSON.parse(schemaContract(narrativeOutputSchema(isAct)));
+  const structure=JSON.parse(schemaContract(narrativeOutputSchema(isAct, "contract")));
   // State string lengths once in readable form; retain all other structural
   // keywords, including the simulation-prefix pattern, in the schema.
   function removeStringLengths(node: unknown) {
@@ -113,8 +139,8 @@ export function narrativeExample(isAct: boolean): GeneratedNarrative {
     tension: "推进一边会挤压另一边的准备，停下也会错过窗口。",
     evidenceIds: [], usedInfluenceIds: [], kanshanLine: "先看清这一步的代价，再决定往哪走。",
   };
-  if (!isAct) return narrativeOutputSchema(false).parse(base);
-  return narrativeOutputSchema(true).parse({ ...base,
+  if (!isAct) return narrativeOutputSchema(false, "contract").parse(base);
+  return narrativeOutputSchema(true, "contract").parse({ ...base,
     eventTitle: "两份草稿之间的第一处卡点", discoveredSignal: "已有材料尚不足以确认哪条路更可行。",
     dynamicChoices: [
       { id: "focus", targetSide: "optionA", label: "拆出第一条路线的最小步骤", timeHours: 0.25, budgetCny: 0, costReason: "只整理已有材料，不产生额外支出。", opportunityCost: "另一条路线暂时没有新增准备。", preparation: "留下一份最小步骤记录", actionSpec: { operation: "work", scope: "sample" } },

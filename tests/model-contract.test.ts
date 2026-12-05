@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { choiceContractRules, contractUserMessage, narrativeContract, narrativeExample, narrativeLimits, narrativeOutputSchema, parseModelJson, schemaContract } from "../src/lib/model-contract";
+import { acceptanceFloors, choiceContractRules, contractUserMessage, narrativeContract, narrativeExample, narrativeLimits, narrativeOutputSchema, parseModelJson, schemaContract } from "../src/lib/model-contract";
 import { buildNarrativeRequest, narrativeMatchesFacts, generateNarrative, generateActionPlanResult, refineSearchQueryResult, parseCustomActionResult } from "../src/lib/model";
 import { createTimeline, applyChoice } from "../src/lib/timeline";
 import { makeActionPlanAsync, startSimulation } from "../src/lib/simulation";
@@ -14,9 +14,10 @@ function genericProvider() {
 describe("模型输出契约可执行", () => {
   it("骨架由同一 schema 验收，契约中的字数来自 schema", () => {
     for (const isAct of [true, false]) {
-      const schema = narrativeOutputSchema(isAct), example = narrativeExample(isAct);
+      const schema = narrativeOutputSchema(isAct, "contract"), example = narrativeExample(isAct);
       expect(schema.safeParse(example).success).toBe(true);
       const json = JSON.parse(schemaContract(schema));
+      expect(narrativeContract(isAct)).toContain(`"minLength":${isAct ? narrativeLimits.scene[0] : narrativeLimits.ending[0]}`);
       expect(json.properties.scene.minLength).toBe(isAct ? narrativeLimits.scene[0] : narrativeLimits.ending[0]);
       expect(json.properties.scene.maxLength).toBe(isAct ? narrativeLimits.scene[1] : narrativeLimits.ending[1]);
     }
@@ -34,10 +35,21 @@ describe("模型输出契约可执行", () => {
   it("拒绝缺失模拟标记、越界字数、错误映射与模型日历", () => {
     const schema = narrativeOutputSchema(true), good = narrativeExample(true);
     expect(schema.safeParse({ ...good, scene: good.scene.replace("（模拟情景）", "") }).success).toBe(false);
-    for (const size of [79, 181]) expect(schema.safeParse({ ...good, scene: "（模拟情景）" + "字".repeat(size - 6) }).success).toBe(false);
+    for (const size of [79, 181]) expect(narrativeOutputSchema(true, "contract").safeParse({ ...good, scene: "（模拟情景）" + "字".repeat(size - 6) }).success).toBe(false);
+    // Acceptance keeps short-but-readable Chinese instead of discarding a whole act.
+    expect(schema.safeParse({ ...good, scene: "（模拟情景）" + "字".repeat(79 - 6) }).success).toBe(true);
+    for (const size of [acceptanceFloors.scene - 1, 181]) expect(schema.safeParse({ ...good, scene: "（模拟情景）" + "字".repeat(size - 6) }).success).toBe(false);
+    // Regression (live 2026-12-05): an 11-char takeaway like 「先补一条可观察依据」 discarded the whole query refinement.
+    expect(schema.safeParse({ ...good, sourceHighlights: [{ id: "zhihu:1", takeaway: "先补一条可观察依据" }] }).success).toBe(true);
+    expect(narrativeOutputSchema(true, "contract").safeParse({ ...good, sourceHighlights: [{ id: "zhihu:1", takeaway: "先补一条可观察依据" }] }).success).toBe(false);
+    // Other concise Chinese fields (e.g. 13-char tension / 11-char costReason) are also kept by acceptance while contract asks for full target length.
+    expect(schema.safeParse({ ...good, tension: "一边求稳，一边怕错过窗口。" }).success).toBe(true);
+    expect(narrativeOutputSchema(true, "contract").safeParse({ ...good, tension: "一边求稳，一边怕错过窗口。" }).success).toBe(false);
     expect(schema.safeParse({ ...good, tension: "太短" }).success).toBe(false);
     expect(schema.safeParse({ ...good, eventTime: "第9天" }).success).toBe(false);
     const choices = (good as { dynamicChoices: unknown[] }).dynamicChoices;
+    expect(schema.safeParse({ ...good, dynamicChoices: [{ ...(choices[0] as object), costReason: "只用现有材料，不花钱。" }, choices[1]] }).success).toBe(true);
+    expect(narrativeOutputSchema(true, "contract").safeParse({ ...good, dynamicChoices: [{ ...(choices[0] as object), costReason: "只用现有材料，不花钱。" }, choices[1]] }).success).toBe(false);
     expect(schema.safeParse({ ...good, dynamicChoices: [{ ...(choices[0] as object), targetSide: "optionB" }, choices[1]] }).success).toBe(false);
     expect(schema.safeParse({ ...good, dynamicChoices: [{ ...(choices[0] as object), label: "短标签" }, choices[1]] }).success).toBe(false);
   });

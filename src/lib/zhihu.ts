@@ -75,7 +75,7 @@ export async function searchZhihu(
   if (assessSafety(query).blocked) return finish({ status: "safety_blocked", message: "已暂停推演，未调用知乎。" });
   if (!query.trim() || query.length > 600) return finish({ status: "invalid_response", message: "检索词长度无效。" });
   const secret = options.secret ?? activeZhihuCredential()?.secret;
-  const cacheKey = `evidence-audit-v5::${secret?zhihuCredentialIdentity(secret):"none"}::` + (options.constraints
+  const cacheKey = `evidence-audit-v6::${secret?zhihuCredentialIdentity(secret):"none"}::` + (options.constraints
     ? `${query.trim()}::${JSON.stringify(options.constraints)}`
     : query.trim());
   if (!options.fetcher && !options.secret) {
@@ -177,7 +177,7 @@ export async function searchZhihu(
     }
     const coverage={optionA:reports.some(e=>e.conditionMatch?.coveredSides?.includes("optionA")),optionB:reports.some(e=>e.conditionMatch?.coveredSides?.includes("optionB"))};
     const partial=payloads.filter(p=>p.success&&String(p.data.Code)==="0"&&p.data.Data).length<queries.length;
-    const gap=(options.constraints? !coverage.optionA&&!coverage.optionB?"仅有宽泛主题参考，尚未覆盖任一具体方案。":!coverage.optionA?"尚未检索到方案 A 的匹配经历。":!coverage.optionB?"尚未检索到方案 B 的匹配经历。":"两侧均有局部主题参考，不表示原帖与你条件相同。":"")+(partial?"部分查询失败，以下仅展示已取得的来源。":"");
+    const gap=(options.constraints? !coverage.optionA&&!coverage.optionB?"知乎上与这两条具体路径直接对应的公开个人复盘较少（检索正常，未强行凑数），以下仅保留相关主题参考；推演会主要基于你的条件。":!coverage.optionA?"知乎上与方案 A 直接对应的公开个人复盘较少（检索正常，未强行凑数）；推演中方案 A 将主要基于你的条件，右侧来源仅作独立参考。":!coverage.optionB?"知乎上与方案 B 直接对应的公开个人复盘较少（检索正常，未强行凑数）；推演中方案 B 将主要基于你的条件，右侧来源仅作独立参考。":"两侧均有局部主题参考，不表示原帖与你条件相同。":"")+(partial?"部分查询失败，以下仅展示已取得的来源。":"");
     const result = finish({
       ...http,
       upstreamCode,
@@ -190,7 +190,7 @@ export async function searchZhihu(
         ? `已找到 ${reports.length} 条公开经历摘要。${gap}已过滤 ${filteredOutNotes.length} 条无关或宣传候选。`
         : evidence.length
           ? `检索到 ${evidence.length} 条候选，但均与你的具体处境不符或属于宣传内容，已诚实过滤，未强行凑数。`
-          : "未检索到匹配来源。",
+          : "知乎上暂未找到与这两条具体路径直接对应的公开个人复盘（检索正常，未强行凑数）；你可以直接基于自己的条件继续推演。",
       zhihuEvidence: reports,
     });
     if (!options.fetcher && !options.secret && result.status === "ok") {

@@ -171,6 +171,11 @@ export function CompactResourceBar({ state }: { state: Timeline }) {
   const bufferLevel = run.resources.bufferLevel ?? deriveBufferLevel(original, run.resources);
   const squeezed = bufferLevel === "警戒" || run.resources.fallback === "受挤压";
   const inWindow=state.decisionContext?Math.min(run.resources.timeHours,stepCapacity(state.decisionContext,run.current?.act??3,original.dailyHours,run.history)):run.resources.timeHours;
+  // Users enter month-scale budgets (e.g. 120h) but one round only rehearses the first
+  // windowDays. Say so plainly instead of implying the remainder is usable or wasted.
+  const windowDays=state.decisionContext?.windowDays;
+  const windowCapacity=windowDays&&original.dailyHours?windowDays*original.dailyHours:undefined;
+  const beyondWindow=windowCapacity!==undefined&&original.timeHours>windowCapacity?original.timeHours-windowCapacity:0;
 
   return (
     <div className={`compact-resources ${squeezed ? "squeezed" : ""}`} aria-label="当前模拟剩余资源">
@@ -179,7 +184,10 @@ export function CompactResourceBar({ state }: { state: Timeline }) {
           尚未投入精力（估算）
         </span>
         <strong>{formatDuration(run.resources.timeHours, original.dailyHours)}</strong>
-        {run.current && inWindow<run.resources.timeHours && <small>本幕时段最多安排 {formatDuration(inWindow)}；未用额度不能延长这段日历</small>}
+        {run.current && inWindow<run.resources.timeHours && <small>
+          {windowDays ? `本轮只演前 ${windowDays} 天` : "本轮只演一段时间"}{original.dailyHours ? `，按每天 ${original.dailyHours} 小时` : ""}，这一幕最多安排 {formatDuration(inWindow)}。
+          {beyondWindow>0 ? `你填的 ${original.timeHours} 小时里，约 ${beyondWindow} 小时属于更后面的日子，留在账本里，不算浪费，也不会自动完成。` : "没排满的时间留在账本里，不会自动完成。"}
+        </small>}
         <div className={`cr-bar ${timePct <= 25 ? "warn" : ""}`}>
           <i style={{ width: `${timePct}%` }} />
         </div>

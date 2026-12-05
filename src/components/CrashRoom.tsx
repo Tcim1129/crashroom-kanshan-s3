@@ -353,8 +353,16 @@ export default function CrashRoom() {
     room.reset();
   }
 
-  // Bilateral preview for Stage 1 form
+  // Bilateral preview & 14-day rehearsal window preview for Stage 1 form
   const previewOptions = extractDecisionOptions(form);
+  const previewHorizonDays = form.horizonDays ?? 30;
+  const previewWindowDays = Math.min(14, previewHorizonDays);
+  const previewDailyHours = form.dailyHours ?? 2;
+  const previewWindowCap = Math.round(previewWindowDays * previewDailyHours * 4) / 4;
+  const previewBeyondHours =
+    form.timeHours > previewWindowCap
+      ? Math.round((form.timeHours - previewWindowCap) * 4) / 4
+      : 0;
 
   // Run B follow-A feasibility check (only after fork act, when Run A has that act!)
   const aRecordForCurrentAct =
@@ -936,6 +944,15 @@ export default function CrashRoom() {
                             ))}
                           </div>
                         </div>
+                        {previewBeyondHours > 0 ? (
+                          <p className="wb-window-note" role="note">
+                            本轮三幕最多先演前 {previewWindowDays} 天（按日均 {previewDailyHours}h 最多安排 {previewWindowCap}h）；多出的 {previewBeyondHours}h 留给更后面的日子，留在账本里不会自动消耗（可在下方“补充条件”调整每日投入）。
+                          </p>
+                        ) : previewHorizonDays > 14 ? (
+                          <p className="wb-window-note" role="note">
+                            长期决定本轮三幕先演前 14 天，其余天数留给后续现实安排。
+                          </p>
+                        ) : null}
                       </div>
 
                       <div className="wb-field">
@@ -1036,7 +1053,7 @@ export default function CrashRoom() {
                     {extrasOpen && (
                       <div className="extras-body">
                         <div className="horizon-panel">
-                          <span className="wb-sublabel">目标 / 截止日期与快捷跨度（长期决策将聚焦下一阶段小验证）</span>
+                          <span className="wb-sublabel">目标 / 截止日期与快捷跨度（超过 14 天的长期决定，本轮三幕先演前 14 天）</span>
                           <div className="chip-group">
                             {QUICK_SPANS.map((span) => (
                               <button

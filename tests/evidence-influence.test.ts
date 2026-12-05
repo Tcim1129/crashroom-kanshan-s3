@@ -37,4 +37,29 @@ describe("摘要到验证机制的直接回归",()=>{
     const result=buildEvidenceInfluences(constraints,{optionA:"黑客松",optionB:"六级备考"},[item]);
     expect(result).toHaveLength(1);expect(result[0]).toMatchObject({side:"optionB",mechanism:"diagnosis"});
   });
+  it("考研与签offer、跳槽创业与留国企的真实个人取舍片段能进入双侧证据链（2026-12-05）",()=>{
+    const offerPost={
+      ...evidence("我当年秋招签了互联网运营offer，考研复习到十一月发现时间被切碎，后来对照三方违约条款和专业课进度才做决定。"),
+      id:"zhihu:offer-vs-grad",
+      title:"秋招已经签了offer,该不该放弃考研?",
+    };
+    const both=buildEvidenceInfluences(
+      {...constraints,category:"求职",decision:"我大四，纠结是全力备考本专业研究生，还是先签已经拿到的互联网运营岗 offer？"},
+      {optionA:"全力备考本专业研究生",optionB:"签已经拿到的互联网运营岗 offer"},
+      [offerPost],
+    );
+    expect(both.map(i=>i.side)).toEqual(["optionA","optionB"]);
+    expect(both.every(i=>i.evidenceId==="zhihu:offer-vs-grad")).toBe(true);
+    const startupPost={
+      ...evidence("我29岁那年从国企跳槽去了创业公司做运营，入职后发现职责边界和试用期考核比预期硬得多。"),
+      id:"zhihu:startup-switch",
+      title:"在国企工作五年，跳槽去创业公司是什么体验",
+    };
+    const career=buildEvidenceInfluences(
+      {...constraints,category:"求职",decision:"我在国企工作五年，纠结是跳到一家创业公司做运营负责人，还是留在国企等晋升？"},
+      {optionA:"跳到一家创业公司做运营负责人",optionB:"留在国企等晋升"},
+      [startupPost],
+    );
+    expect(career.map(i=>i.side)).toEqual(["optionA","optionB"]);
+  });
 });
