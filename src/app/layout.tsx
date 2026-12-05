@@ -1,7 +1,26 @@
 import type { ReactNode } from "react";
+import type { Metadata } from "next";
+import { publicSiteUrl } from "@/lib/site";
 import "./globals.css";
 
-export const metadata = { title: "看山坏结局馆 · 决定可以提前彩排", description: "由知乎公开经历提供参考的三幕决策预演。试一条路，再读档看看另一种走法，带走属于你的现实行动预案。", icons: { icon: "/icon.svg" } };
+const title = "看山坏结局馆 · 决定可以提前彩排";
+const description = "用知乎公开经历做参考，走完三幕再读档，对照两条路线的代价，带走一条现实验证动作。";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(publicSiteUrl),
+  title,
+  description,
+  icons: { icon: "/icon.svg" },
+  openGraph: {
+    title,
+    description,
+    url: "/",
+    type: "website",
+    locale: "zh_CN",
+    images: [{ url: "/images/share-preview.png", width: 1200, height: 630, alt: "看山坏结局馆，决定可以提前彩排" }],
+  },
+  twitter: { card: "summary_large_image", title, description, images: ["/images/share-preview.png"] },
+};
 
 export default function Layout({ children }: { children: ReactNode }) {
   return <html lang="zh-CN"><body>{children}</body></html>;

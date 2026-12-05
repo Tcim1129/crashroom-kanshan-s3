@@ -55,8 +55,18 @@ export function createApi(dependencies: SimulationDependencies) {
     const now = Date.now();
     for (const [key, value] of limits) if (value.until < now) limits.delete(key);
     const key = (request.headers.get("x-forwarded-for")?.split(",")[0] || "local").slice(0, 80);
-    const entry = limits.get(key) || { count: 0, until: now + 10 * 60 * 1000 };
-    if (entry.count >= 120 || limits.size >= 2000) throw new DomainError("limit", "刚才的预演有些密集，稍候片刻再继续。", 429);
+    let entry = limits.get(key);
+    if (!entry) {
+      // A full table must not reject everyone: spoofed keys would otherwise lock out real visitors.
+      if (limits.size >= 2000) {
+        let oldestKey: string | undefined;
+        let oldestUntil = Infinity;
+        for (const [candidate, value] of limits) if (value.until < oldestUntil) { oldestUntil = value.until; oldestKey = candidate; }
+        if (oldestKey !== undefined) limits.delete(oldestKey);
+      }
+      entry = { count: 0, until: now + 10 * 60 * 1000 };
+    }
+    if (entry.count >= 120) throw new DomainError("limit", "刚才的预演有些密集，稍候片刻再继续。", 429);
     entry.count++; limits.set(key, entry);
   };
   const handle = (operation: (value: unknown, request: Request) => Promise<unknown>, maxBytes = INITIAL_REQUEST_BYTES) => async (request: Request) => {

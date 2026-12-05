@@ -29,6 +29,17 @@ export type KanshanMood = "opening" | "loading" | "runA" | "rewind" | "lowResour
 
 export const timeLabel = (value: number, dailyHours?: number) => formatDuration(value, dailyHours);
 
+export function KanshanResponse({ run, line }: { run: Run; line?: string }) {
+  const concern = run.history.at(-1)?.kanshanReply;
+  if (!concern) return null;
+  return (
+    <aside className="conversation-note" aria-label="看山回应">
+      <p><strong>你刚才说</strong> {concern}</p>
+      <p><strong>刘看山</strong> {line ?? "这次没有生成回应，你的话已留在本轮记录里。"}</p>
+    </aside>
+  );
+}
+
 export const reviewLabels: Record<FollowUpStatus, string> = {
   done: "已做这一步",
   adjusted: "调整了动作",
@@ -453,6 +464,7 @@ export function PremiseReviewStage({
                 <input
                   type="text"
                   className="pc-note-input"
+                  aria-label="这条前提的依据"
                   maxLength={160}
                   value={entry.userNote}
                   onChange={(e) => updateNote(p.id, e.target.value)}
@@ -818,6 +830,7 @@ export function DualTrackShowcase({
 
             <p className="observation-clock">{run.ending?.observationTime}</p>
             <h3>{run.ending ? run.ending.title : `停在第 ${run.history.length} 幕（未走完）`}</h3>
+            {run.ending && <KanshanResponse run={run} line={presentedNarrative(state, run).kanshanReplyLine} />}
             {run.ending && presentedNarrative(state,run).notice && <p className="honest-fallback-note">{presentedNarrative(state,run).notice}</p>}
             {run.ending && presentedNarrative(state,run).kind === "model" && <details open><summary>本路线的 AI 情景复盘（可收起）</summary><p className="versus-story">{presentedNarrative(state,run).scene}</p></details>}
             {run.ending?.gainsSummary || run.ending?.lossesSummary ? (
@@ -1235,6 +1248,7 @@ export function PlanCard({
           <div className="followup-note-row">
             <input
               type="text"
+              aria-label="行动回访的实际发现"
               maxLength={160}
               value={findingNote}
               onChange={(e) => setFindingNote(e.target.value)}

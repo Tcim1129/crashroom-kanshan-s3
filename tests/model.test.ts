@@ -55,6 +55,22 @@ describe("真实模型的事实边界与稳定复用", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("只在有刚发送的留言时保留看山的回应，缺失时使用同一轮重试", async () => {
+    vi.stubEnv("LLM_BASE_URL", "https://example.invalid/v1");
+    vi.stubEnv("LLM_API_KEY", "unit-test-placeholder");
+    vi.stubEnv("LLM_MODEL", "unit-test-placeholder");
+    const full = narrativeExample(true);
+    const line = "你担心的是听力错题没时间再听一遍。";
+    const response = (value: typeof full) => Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+    const seed = createTimeline(cases[0].constraints, [], "kanshan-reply");
+    const next = applyChoice(seed, "A", { choiceId: "pause" }, undefined, undefined, "担心听力错题来不及复听。");
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(response(full)).mockResolvedValueOnce(response({ ...full, kanshanReplyLine: line }));
+    expect((await generateNarrative(next, fetcher)).kanshanReplyLine).toBe(line);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const noMessage = vi.fn<typeof fetch>().mockResolvedValue(response({ ...full, kanshanReplyLine: line }));
+    expect((await generateNarrative(seed, noMessage)).kanshanReplyLine).toBeUndefined();
+  });
+
   it("有可用时段时，缺少 B 线的模型动作会在原有重试预算内补齐", async () => {
     vi.stubEnv("LLM_BASE_URL", "https://example.invalid/v1");
     vi.stubEnv("LLM_API_KEY", "unit-test-placeholder");

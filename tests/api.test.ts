@@ -300,3 +300,25 @@ describe("API 入口与闭环", () => {
     expect(planRes.status).toBe(200);
   });
 });
+
+describe("入口限流", () => {
+  const forwarded = (value: unknown, ip: string) =>
+    new Request("http://localhost/api/sim/start", { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": ip }, body: JSON.stringify(value) });
+  const prepare = (api: ReturnType<typeof createApi>, ip: string, id: string) =>
+    api.start(forwarded({ requestId: id, userConstraints: initial, prepareOnly: true }, ip));
+
+  it("同一来源十分钟内超过 120 次才限流", async () => {
+    const api = createApi({ search: vi.fn().mockResolvedValue(noSources), generate: vi.fn() });
+    for (let i = 0; i < 120; i++) expect((await prepare(api, "10.0.0.1", `same-${i}`)).status).toBe(200);
+    expect((await prepare(api, "10.0.0.1", "same-over")).status).toBe(429);
+    expect((await prepare(api, "10.0.0.2", "other-0")).status).toBe(200);
+  });
+
+  it("伪造来源写满限流表后，其他来源仍可继续预演", { timeout: 60_000 }, async () => {
+    const api = createApi({ search: vi.fn().mockResolvedValue(noSources), generate: vi.fn() });
+    for (let i = 0; i < 2100; i++) {
+      const response = await prepare(api, `10.${Math.floor(i / 250)}.${i % 250}.1`, `fill-${i}`);
+      expect(response.status).toBe(200);
+    }
+  });
+});

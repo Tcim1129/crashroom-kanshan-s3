@@ -13,6 +13,12 @@ const c:UserConstraints={decision:"4天冲黑客松，还是准备9天后的六�
 const source=(excerpt:string,title="我的黑客松经历"):ZhihuEvidence=>({id:"zhihu:123",title,author:"合成回归作者",url:"https://zhuanlan.zhihu.com/p/123",excerpt,excerptKind:"provider_search_excerpt",selfReportCandidate:true,disclaimer:"公开个人经历参考，不代表必然发生；接口摘要不等于原帖全文，自述真实性未经独立核实。"});
 
 describe("实跑暴露的来源、时钟与终局一致性",()=>{
+  it("黑客松期末经历只覆盖竞赛侧，明确提到 CET-6 才覆盖六级侧", () => {
+    const contest = auditSingleSource(source("我参加了黑客松，期末考试落下几门课。", "大二期末和黑客松复盘"), c);
+    expect(contest).toMatchObject({ kept: true, match: { coveredSides: ["optionA"] } });
+    const exam = auditSingleSource(source("我备考 CET-6 时，用限时真题记录了听力错因。", "我的备考记录"), c);
+    expect(exam).toMatchObject({ kept: true, match: { coveredSides: ["optionB"] } });
+  });
   it("提交黑客松当前版本是发送动作，整理提交包和核对要求不是",()=>{
     expect(isDeliveryAction("提交黑客松当前版本")).toBe(true);
     expect(isDeliveryAction("整理黑客松提交包")).toBe(false);

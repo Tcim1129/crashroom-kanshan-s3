@@ -1,7 +1,11 @@
 import type { ActionPlan } from "./contracts";
+import { publicSiteUrl } from "./site";
 
 export async function exportPlanPng(plan: ActionPlan) {
   await document.fonts.ready;
+  const qr = new Image();
+  qr.src = "/images/public-site-qr.png";
+  await qr.decode();
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 6000;
@@ -148,8 +152,14 @@ export async function exportPlanPng(plan: ActionPlan) {
   divider();
   drawText(plan.closing, 25, "#334155", 40, "600");
   y += 8;
-  const host = typeof window !== "undefined" && window.location.origin ? ` · ${window.location.origin}` : "";
-  drawText(`模拟情景，非真实因果预测。决定仍然属于你。 · 知乎黑客松 S3${host}`, 19, "#64748b", 32);
+  drawText("模拟情景，非真实因果预测。决定仍然属于你。", 19, "#566579", 32);
+  y += 12;
+  ctx.drawImage(qr, left, y);
+  const qrTop = y;
+  y += 48;
+  drawText("扫码打开看山坏结局馆", 25, "#17273c", 38, "700", left + qr.width + 26, width - qr.width - 26);
+  drawText(publicSiteUrl, 20, "#475569", 34, "400", left + qr.width + 26, width - qr.width - 26);
+  y = Math.max(y, qrTop + qr.height);
 
   const output = document.createElement("canvas");
   output.width = 1080;

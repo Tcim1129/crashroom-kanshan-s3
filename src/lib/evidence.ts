@@ -88,11 +88,15 @@ export function auditSingleSource(
     return { kept: false, reason: "领域不符（原帖为非软件开发类的线下/接单副业）" };
   }
 
-  const hitsA = termsA.filter((t) => lower.includes(t));
-  const hitsB = termsB.filter((t) => lower.includes(t));
-  for(const [label,hits] of [[profile.optionA,hitsA],[profile.optionB,hitsB]] as const){
+  const cet6 = /英语六级|六级|\bcet[-\s]?6\b/iu;
+  function sideHits(label: string, terms: string[]) {
+    if (cet6.test(label)) return cet6.test(text.normalize("NFKC")) ? ["六级"] : [];
+    const hits = terms.filter(term => lower.includes(term));
     if(/实习|求职|秋招|春招|就业|岗位|简历|投递/u.test(label)&&!/独立开发|做.{0,8}工具/u.test(label)&&/我.{0,50}(?:找工作|投递|面试|简历|入职|应聘)|我的.{0,12}(?:实习|求职)|实习的经历/u.test(text)&&!hits.length)hits.push("求职经历");
+    return hits;
   }
+  const hitsA = sideHits(profile.optionA, termsA);
+  const hitsB = sideHits(profile.optionB, termsB);
   const totalDomainHits = new Set([...hitsA, ...hitsB]).size;
 
   // Reject candidates that match ZERO domain terms of either option!

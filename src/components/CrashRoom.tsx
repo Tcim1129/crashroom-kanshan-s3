@@ -27,6 +27,7 @@ import {
   DualTrackMiniRail,
   DualTrackShowcase,
   Kanshan,
+  KanshanResponse,
   MainFlowBar,
   PlanCard,
   PremiseReviewStage,
@@ -176,6 +177,10 @@ export default function CrashRoom() {
   const [freeAction, setFreeAction] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
   const [kanshanReply, setKanshanReply] = useState("");
+  const latestFinding = room.recent
+    .map(plan => ({ plan, review: room.reviews[plan.id] }))
+    .filter(entry => Boolean(entry.review?.note?.trim()))
+    .sort((a, b) => b.review.updatedAt.localeCompare(a.review.updatedAt))[0];
   const [manualPremise, setManualPremise] = useState<{ set: boolean; id: string | undefined }>({ set: false, id: undefined });
   const [showPlanView, setShowPlanView] = useState(true);
   const [showSkipPlanPicker, setShowSkipPlanPicker] = useState(false);
@@ -758,6 +763,13 @@ export default function CrashRoom() {
                   </h1>
                   <p>按你的真实处境写下犹豫的两边，系统先去知乎找可对照经历与条件差异，再陪你演一遍不同做法的代价。</p>
                 </div>
+                {latestFinding && (
+                  <aside className="conversation-note" aria-label="上次的行动回访">
+                    <strong>你上次记下</strong>
+                    <p>{latestFinding.review.note}</p>
+                    <small>{latestFinding.plan.decision} · 本机记录</small>
+                  </aside>
+                )}
 
                 {/* Directional Category Prompts (No forced preset demo!) */}
                 {(() => {
@@ -1422,6 +1434,7 @@ export default function CrashRoom() {
                       {frame.discoveredSignal}
                     </p>
                   )}
+                  {run && <KanshanResponse run={run} line={activeAdaptation.kanshanReplyLine} />}
                   <p className="scene-prose">{activeAdaptation.scene}</p>
                   <p className="scene-tension-line">{activeAdaptation.tension}</p>
 
@@ -1549,16 +1562,17 @@ export default function CrashRoom() {
                         aria-expanded={noteOpen}
                         onClick={() => setNoteOpen((prev) => !prev)}
                       >
-                        {noteOpen ? "收起补充顾虑" : kanshanReply.trim() ? "已填补充顾虑（随下一步发送）" : "+ 附带一句补充顾虑（可选，随下一步发送）"}
+                        {noteOpen ? "收起留言" : kanshanReply.trim() ? "已写给看山（随下一步发送）" : "回一句给看山（可选，随下一步发送）"}
                       </button>
                       {noteOpen && (
                         <input
                           type="text"
                           className="pc-note-input"
+                          aria-label="补充顾虑"
                           maxLength={200}
                           value={kanshanReply}
                           onChange={(e) => setKanshanReply(e.target.value)}
-                          placeholder="写下补充顾虑，仅影响下一幕情景衔接，不会自动改动条件或标记前提已核实…"
+                          placeholder="写下你的顾虑，看山会在下一幕回应。"
                           disabled={busy}
                         />
                       )}
@@ -1574,6 +1588,7 @@ export default function CrashRoom() {
                       {activeAdaptation.kind === "model" ? "AI 动态推演" : "事件剧本推演"}
                     </span>
                   </div>
+                  {run && <KanshanResponse run={run} line={activeAdaptation.kanshanReplyLine} />}
                   {activeAdaptation.notice && (
                     <div className="honest-fallback-note" role="status">
                       {activeAdaptation.notice}

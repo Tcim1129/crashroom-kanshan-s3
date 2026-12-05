@@ -68,6 +68,7 @@ export const narrativeSchema = z.strictObject({
   notice: z.string().max(300).optional(),
   choiceLabels: choiceLabelsSchema.optional(),
   kanshanLine: z.string().min(4).max(90).optional(),
+  kanshanReplyLine: z.string().min(12).max(48).optional(),
   sourceHighlights: z.array(sourceHighlightSchema).max(4).optional(),
   usedInfluenceIds:z.array(z.string().max(180)).max(4).optional(),
   eventTitle: z.string().min(2).max(80).optional(),

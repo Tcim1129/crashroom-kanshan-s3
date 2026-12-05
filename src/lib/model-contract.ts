@@ -7,6 +7,7 @@ export const SIMULATION_PREFIX = "（模拟情景）";
 export const narrativeLimits = {
   scene: [80, 180], ending: [80, 150], tension: [15, 42],
   eventTitle: [6, 26], discoveredSignal: [12, 55], kanshanLine: [10, 26],
+  kanshanReplyLine: [12, 48],
   label: [6, 22], costReason: [12, 34], opportunityCost: [8, 26],
   preparation: [6, 20], takeaway: [12, 30],
 } as const;
@@ -16,6 +17,7 @@ const common = {
   evidenceIds: z.array(z.string().min(1).max(150)).max(4),
   usedInfluenceIds: z.array(z.string().min(1).max(180)).max(4),
   kanshanLine: text(narrativeLimits.kanshanLine).optional(),
+  kanshanReplyLine: text(narrativeLimits.kanshanReplyLine).optional(),
 };
 const targetSides = { focus: "optionA", focus_b: "optionB", pause: "hold" } as const;
 type ChoiceIssue = { path?: string[]; message: string };
@@ -68,7 +70,7 @@ export function schemaContract(schema: z.ZodType) {
 
 export type NarrativeContractStyle="supported"|"compact"|"balanced";
 export function narrativeContract(isAct: boolean, style: NarrativeContractStyle="supported") {
-  const lengths={scene:isAct?narrativeLimits.scene:narrativeLimits.ending,tension:narrativeLimits.tension,kanshanLine:narrativeLimits.kanshanLine,
+  const lengths={scene:isAct?narrativeLimits.scene:narrativeLimits.ending,tension:narrativeLimits.tension,kanshanLine:narrativeLimits.kanshanLine,kanshanReplyLine:narrativeLimits.kanshanReplyLine,
     ...(isAct?{eventTitle:narrativeLimits.eventTitle,discoveredSignal:narrativeLimits.discoveredSignal,"dynamicChoices[].label":narrativeLimits.label,"dynamicChoices[].costReason":narrativeLimits.costReason,"dynamicChoices[].opportunityCost":narrativeLimits.opportunityCost,"dynamicChoices[].preparation":narrativeLimits.preparation,"sourceHighlights[].takeaway":narrativeLimits.takeaway}:{})};
   if(style==="supported")return [
     `输出必须满足 JSON Schema：${schemaContract(narrativeOutputSchema(isAct))}`,
