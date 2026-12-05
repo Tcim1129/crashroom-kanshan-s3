@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ActionPlan, Choice, PremiseDeclaration } from "@/lib/contracts";
 import type { UserConstraints } from "@/lib/schemas";
 import { canFollowAction } from "@/lib/timeline";
@@ -180,6 +180,12 @@ export default function CrashRoom() {
   const [kanshanReply, setKanshanReply] = useState("");
   const [pendingFirstChoice, setPendingFirstChoice] = useState<Choice | null>(null);
   const firstCompareRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (pendingFirstChoice) {
+      firstCompareRef.current?.focus({ preventScroll: true });
+      firstCompareRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, [pendingFirstChoice]);
   const latestFinding = room.recent
     .map(plan => ({ plan, review: room.reviews[plan.id] }))
     .filter(entry => Boolean(entry.review?.note?.trim()))
@@ -259,8 +265,8 @@ export default function CrashRoom() {
     const firstComparisonJustConfirmed = hasFirstActComparison
       && stageScrollKey.endsWith("-B-2") && previousKey === stageScrollKey.replace(/-2$/, "-1");
     if (firstComparisonJustConfirmed) {
-      firstCompareRef.current?.focus();
-      firstCompareRef.current?.scrollIntoView({ block: "start" });
+      firstCompareRef.current?.focus({ preventScroll: true });
+      firstCompareRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
       return;
     }
     const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -620,7 +626,6 @@ export default function CrashRoom() {
     setFreeAction("");
     if (state?.activeRunId === "B" && frame?.act === 1) {
       setPendingFirstChoice(frame.choices.find(choice => choice.id === choiceId) ?? null);
-      firstCompareRef.current?.scrollIntoView({ block: "start" });
     }
     const ok = await room.step({ choiceId }, kanshanReply).finally(() => setPendingFirstChoice(null));
     if (ok) {
