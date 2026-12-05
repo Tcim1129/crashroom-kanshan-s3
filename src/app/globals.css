@@ -4402,6 +4402,7 @@ main {
 }
 
 .first-act-comparison h2 { font-size: 20px; font-weight: 750; }
+.first-act-comparison { scroll-margin-top: 96px; }
 .first-act-caption { margin: 3px 0 12px; font-size: 13px; color: var(--muted); }
 .first-act-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .first-act-route { min-width: 0; padding: 11px; border-radius: 10px; overflow-wrap: anywhere; }

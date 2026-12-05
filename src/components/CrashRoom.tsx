@@ -179,6 +179,7 @@ export default function CrashRoom() {
   const [noteOpen, setNoteOpen] = useState(false);
   const [kanshanReply, setKanshanReply] = useState("");
   const [pendingFirstChoice, setPendingFirstChoice] = useState<Choice | null>(null);
+  const firstCompareRef = useRef<HTMLElement>(null);
   const latestFinding = room.recent
     .map(plan => ({ plan, review: room.reviews[plan.id] }))
     .filter(entry => Boolean(entry.review?.note?.trim()))
@@ -249,11 +250,19 @@ export default function CrashRoom() {
 
   useEffect(() => {
     if (prevStageScrollKeyRef.current === stageScrollKey) return;
+    const previousKey = prevStageScrollKeyRef.current;
     prevStageScrollKeyRef.current = stageScrollKey;
     setNoteOpen(false);
     setKanshanReply("");
     setPendingOverwriteReload(null);
     if (stageScrollKey === "opening") return;
+    const firstComparisonJustConfirmed = hasFirstActComparison
+      && stageScrollKey.endsWith("-B-2") && previousKey === stageScrollKey.replace(/-2$/, "-1");
+    if (firstComparisonJustConfirmed) {
+      firstCompareRef.current?.focus();
+      firstCompareRef.current?.scrollIntoView({ block: "start" });
+      return;
+    }
     const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
@@ -262,7 +271,7 @@ export default function CrashRoom() {
       sceneHeadingRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(raf);
-  }, [stageScrollKey]);
+  }, [stageScrollKey, hasFirstActComparison]);
 
   useEffect(() => {
     if (!libraryOpen && !inspectorOpen) return;
@@ -611,6 +620,7 @@ export default function CrashRoom() {
     setFreeAction("");
     if (state?.activeRunId === "B" && frame?.act === 1) {
       setPendingFirstChoice(frame.choices.find(choice => choice.id === choiceId) ?? null);
+      firstCompareRef.current?.scrollIntoView({ block: "start" });
     }
     const ok = await room.step({ choiceId }, kanshanReply).finally(() => setPendingFirstChoice(null));
     if (ok) {
@@ -1343,6 +1353,7 @@ export default function CrashRoom() {
               )}
               <FirstActComparison
                 state={state}
+                sectionRef={firstCompareRef}
                 pendingChoice={pendingFirstChoice}
                 busy={busy}
                 onResume={id => void room.resumeRun(id)}

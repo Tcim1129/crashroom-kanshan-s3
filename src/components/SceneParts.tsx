@@ -492,9 +492,10 @@ export function PremiseReviewStage({
 }
 
 export function FirstActComparison({
-  state, pendingChoice, busy, onResume,
+  state, sectionRef, pendingChoice, busy, onResume,
 }: {
   state: Timeline;
+  sectionRef: RefObject<HTMLElement | null>;
   pendingChoice: Choice | null;
   busy: boolean;
   onResume: (run: "A" | "B") => void;
@@ -515,7 +516,7 @@ export function FirstActComparison({
     return { id, run, text, hours, tradeoff, preview };
   });
   return (
-    <section className="first-act-comparison" aria-label="第一幕双轨对比">
+    <section ref={sectionRef} tabIndex={-1} className="first-act-comparison" aria-label="第一幕双轨对比">
       <h2>第一幕 · 同起点对比</h2>
       <p className="first-act-caption">
         {firstB && sameAction(firstA.choice, firstB.choice)
