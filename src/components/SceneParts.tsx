@@ -3,6 +3,7 @@
 import { useState, type RefObject } from "react";
 import type {
   ActionPlan,
+  Choice,
   DecisionOptions,
   PremiseDeclaration,
   PremiseOrigin,
@@ -485,6 +486,62 @@ export function PremiseReviewStage({
         <small>
           提示：点击「符合 / 不符合」仅代表你的自述判断，不代表系统替你完成现实核实；「还不清楚」的项会进入后续补证清单。
         </small>
+      </div>
+    </section>
+  );
+}
+
+export function FirstActComparison({
+  state, pendingChoice, busy, onResume,
+}: {
+  state: Timeline;
+  pendingChoice: Choice | null;
+  busy: boolean;
+  onResume: (run: "A" | "B") => void;
+}) {
+  const firstA = state.runs.A.history[0];
+  const b = state.runs.B;
+  if (!firstA || !b || b.forkAct !== 1) return null;
+  const firstB = b.history[0];
+  const cards = (["A", "B"] as const).map(id => {
+    const run = state.runs[id]!;
+    const record = id === "A" ? firstA : firstB;
+    const preview = id === "B" && !record ? pendingChoice : null;
+    const text = record?.choice.text ?? preview?.label;
+    const hours = record ? record.before.timeHours - record.after.timeHours : preview ? Math.abs(preview.resourceDelta.timeHours) : null;
+    const tradeoff = record
+      ? record.frame.choices.find(choice => choice.id === record.choice.id)?.opportunityCost
+      : preview?.opportunityCost;
+    return { id, run, text, hours, tradeoff, preview };
+  });
+  return (
+    <section className="first-act-comparison" aria-label="第一幕双轨对比">
+      <h2>第一幕 · 同起点对比</h2>
+      <p className="first-act-caption">
+        {firstB && sameAction(firstA.choice, firstB.choice)
+          ? "两边第一幕选了同一个动作。"
+          : "只比较这一幕的选择与模拟投入。"}
+        {" "}两条路线走完后可看完整结局。
+      </p>
+      <div className="first-act-grid">
+        {cards.map(({ id, run, text, hours, tradeoff, preview }) => (
+          <article key={id} className={`first-act-route route-${id.toLowerCase()}`}>
+            <h3>{id === "A" ? "首次路线 A" : "改选路线 B"}</h3>
+            {text && hours !== null ? (
+              <dl>
+                <div><dt>做了什么</dt><dd>{text}</dd></div>
+                <div><dt>{preview ? "预计用时" : "本幕用时"}</dt><dd>{hours} 小时</dd></div>
+                <div><dt>暂时放下</dt><dd>{tradeoff || "本次行动未记录具体机会成本。"}</dd></div>
+              </dl>
+            ) : <p>选完 B 线第一步，这里会显示这一幕的代价。</p>}
+            {preview && <small role="status">正在确认选择并生成下一幕…</small>}
+            {run.current && state.activeRunId !== id && (
+              <button type="button" className="text-button" disabled={busy} onClick={() => onResume(id)}>
+                继续 {id} 线第 {run.current.act} 幕
+              </button>
+            )}
+          </article>
+        ))}
       </div>
     </section>
   );

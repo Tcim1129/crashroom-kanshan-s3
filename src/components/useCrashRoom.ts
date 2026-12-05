@@ -283,6 +283,10 @@ export function useCrashRoom() {
       const value = client.current.envelope;
       return value ? send("reload", { envelope: value, fromRun, fromAct }) : Promise.resolve();
     },
+    resumeRun: (resumeRun: "A" | "B") => {
+      const value = client.current.envelope;
+      return value ? send("reload", { envelope: value, resumeRun }) : Promise.resolve();
+    },
     makePlan: (targetPremiseId?: string) => {
       const value = client.current.envelope;
       return value

@@ -2,6 +2,7 @@ import { ZodError } from "zod";
 import { confirmRequestSchema, DomainError, planRequestSchema, reloadRequestSchema, startRequestSchema, stepRequestSchema } from "./contracts";
 import { assessSafety } from "./safety";
 import { sealSession, verifySession } from "./session";
+import { resumeTimelineRun } from "./timeline";
 import { confirmSimulation, makeActionPlanAsync, reloadSimulation, startSimulation, stepSimulation, type SimulationDependencies } from "./simulation";
 
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -104,7 +105,10 @@ export function createApi(dependencies: SimulationDependencies) {
     reload: handle(async (value, request) => {
       const input = reloadRequestSchema.parse(value);
       const state = verifySession(input.envelope); admit(request);
-      return { requestId: input.requestId, envelope: sealSession(reloadSimulation(state, input.fromRun, input.fromAct)) };
+      const updated = "resumeRun" in input
+        ? resumeTimelineRun(state, input.resumeRun)
+        : reloadSimulation(state, input.fromRun, input.fromAct);
+      return { requestId: input.requestId, envelope: sealSession(updated) };
     }, SESSION_REQUEST_BYTES),
     plan: handle(async (value, request) => {
       const input = planRequestSchema.parse(value);

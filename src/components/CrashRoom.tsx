@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { ActionPlan, PremiseDeclaration } from "@/lib/contracts";
+import type { ActionPlan, Choice, PremiseDeclaration } from "@/lib/contracts";
 import type { UserConstraints } from "@/lib/schemas";
 import { canFollowAction } from "@/lib/timeline";
 import { derivePrerequisiteLedger } from "@/lib/analytics";
@@ -26,6 +26,7 @@ import {
   ConditionsInspectorModal,
   DualTrackMiniRail,
   DualTrackShowcase,
+  FirstActComparison,
   Kanshan,
   KanshanResponse,
   MainFlowBar,
@@ -177,6 +178,7 @@ export default function CrashRoom() {
   const [freeAction, setFreeAction] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
   const [kanshanReply, setKanshanReply] = useState("");
+  const [pendingFirstChoice, setPendingFirstChoice] = useState<Choice | null>(null);
   const latestFinding = room.recent
     .map(plan => ({ plan, review: room.reviews[plan.id] }))
     .filter(entry => Boolean(entry.review?.note?.trim()))
@@ -206,8 +208,10 @@ export default function CrashRoom() {
   const busy = Boolean(room.pending);
   const stage = room.safety ? "safety" : state ? "screening" : "opening";
 
-  const hasRunBEnded = Boolean(state?.runs.B?.ending);
-  const inDualCompare = Boolean(state && !isReviewPremises && hasRunBEnded && (!room.plan || !showPlanView));
+  const bothRunsEnded = Boolean(state?.runs.A.ending && state.runs.B?.ending);
+  const inDualCompare = Boolean(state && !isReviewPremises && bothRunsEnded && (!room.plan || !showPlanView));
+  const hasFirstActComparison = Boolean(state?.runs.A.history[0] && state.runs.B?.forkAct === 1);
+  const otherRun = state?.runs[state.activeRunId === "A" ? "B" : "A"];
   const inPlan = Boolean(room.plan && showPlanView);
 
   // F4: Separate automatic recommendation from explicit user selection so "all not_applicable" NEVER carries a stale prem-1 ID!
@@ -286,16 +290,16 @@ export default function CrashRoom() {
     : isReviewPremises
       ? { 1: "done", 2: "active", 3: "pending", 4: "pending" }
       : inPlan
-        ? { 1: "done", 2: "done", 3: hasRunBEnded ? "done" : "skipped", 4: "active" }
+        ? { 1: "done", 2: "done", 3: bothRunsEnded ? "done" : "skipped", 4: "active" }
         : { 1: "done", 2: "done", 3: "active", 4: room.plan ? "done" : "pending" };
 
   const flowHints: Partial<Record<1 | 2 | 3 | 4, string>> = !state || isReviewPremises
     ? {}
-    : inPlan && !hasRunBEnded
+    : inPlan && !bothRunsEnded
       ? { 3: "仅单线" }
-      : state.activeRunId === "B" && !hasRunBEnded
+      : state.activeRunId === "B" && !bothRunsEnded
         ? { 3: "B 线改选中" }
-        : hasRunBEnded && !inPlan
+        : bothRunsEnded && !inPlan
           ? { 3: "已对照" }
           : {};
 
@@ -605,7 +609,10 @@ export default function CrashRoom() {
 
   async function submitChoice(choiceId: "focus" | "focus_b" | "verify" | "pause") {
     setFreeAction("");
-    const ok = await room.step({ choiceId }, kanshanReply);
+    if (state?.activeRunId === "B" && frame?.act === 1) {
+      setPendingFirstChoice(frame.choices.find(choice => choice.id === choiceId) ?? null);
+    }
+    const ok = await room.step({ choiceId }, kanshanReply).finally(() => setPendingFirstChoice(null));
     if (ok) {
       setKanshanReply("");
       setNoteOpen(false);
@@ -1325,7 +1332,27 @@ export default function CrashRoom() {
                 </div>
               )}
 
-              {state.activeRunId === "B" && <DualTrackMiniRail state={state} />}
+              {state.activeRunId === "A" && state.runs.A.history[0] && !state.runs.B && frame && (
+                <div className="first-act-invite">
+                  <strong>第一幕已选：{state.runs.A.history[0].choice.text}</strong>
+                  <button type="button" className="button button-secondary" disabled={busy} onClick={() => requestReload("A", 1)}>
+                    <Icon name="rewind" size={16} />
+                    读档改选第一幕
+                  </button>
+                </div>
+              )}
+              <FirstActComparison
+                state={state}
+                pendingChoice={pendingFirstChoice}
+                busy={busy}
+                onResume={id => void room.resumeRun(id)}
+              />
+              {!hasFirstActComparison && otherRun?.current && (
+                <button type="button" className="button button-secondary" disabled={busy} onClick={() => void room.resumeRun(otherRun.id)}>
+                  继续 {otherRun.id} 线第 {otherRun.current.act} 幕
+                </button>
+              )}
+              {state.activeRunId === "B" && !hasFirstActComparison && <DualTrackMiniRail state={state} />}
 
               {/* Breadcrumb with early reload access on Act 1 / Act 2 */}
               {state.activeRunId === "A" && run && run.history.length > 0 && !ending && (
@@ -1335,7 +1362,7 @@ export default function CrashRoom() {
                     {run.history.map((rec, idx) => (
                       <span key={idx} className="rb-chip">
                         <b>第{idx + 1}幕</b> {rec.choice.text}
-                        {idx < 2 && (
+                        {idx < 2 && (idx !== 0 || Boolean(state.runs.B)) && (
                           <button
                             type="button"
                             className="rb-fork-btn"
@@ -1581,9 +1608,9 @@ export default function CrashRoom() {
                 </section>
               ) : ending && activeAdaptation ? (
                 /* Run A Single Ending */
-                <section className="scene-card ending-card" aria-label="首次路线 A 阶段后果">
+                <section className="scene-card ending-card" aria-label={`路线 ${state.activeRunId} 阶段后果`}>
                   <div className="scene-topline">
-                    <span className="act-badge">首次路线 A · 阶段后果</span>
+                    <span className="act-badge">{state.activeRunId === "A" ? "首次路线 A" : "改选路线 B"} · 阶段后果</span>
                     <span className={`generation-label ${activeAdaptation.kind}`}>
                       {activeAdaptation.kind === "model" ? "AI 动态推演" : "事件剧本推演"}
                     </span>
@@ -1632,7 +1659,7 @@ export default function CrashRoom() {
 
                   <SingleEndingStats state={state} run={run!} />
 
-                  <div className="ending-cta-stack">
+                  {!state.runs.B && <div className="ending-cta-stack">
                     <button
                       className="button button-rewind-hero"
                       disabled={busy}
@@ -1659,9 +1686,9 @@ export default function CrashRoom() {
                         {showSkipPlanPicker ? "收起单线生成" : "暂不改选，直接带走验证动作"}
                       </button>
                     </div>
-                  </div>
+                  </div>}
 
-                  {showSkipPlanPicker && (
+                  {showSkipPlanPicker && !state.runs.B && (
                     <div className="skip-plan-drawer">
                       <TargetPremisePicker
                         premises={state.premises ?? []}

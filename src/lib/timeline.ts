@@ -361,6 +361,14 @@ export function applyChoice(
   return timelineSchema.parse({ ...state, revision: state.revision + 1, runs: { ...state.runs, [runId]: updated } });
 }
 
+export function resumeTimelineRun(state: Timeline, runId: "A" | "B"): Timeline {
+  if (state.phase === "review_premises" || !state.runs[runId]?.current) {
+    throw new DomainError("invalid", "只能继续已经开启且尚未走完的路线。");
+  }
+  if (state.activeRunId === runId) return state;
+  return timelineSchema.parse({ ...state, revision: state.revision + 1, activeRunId: runId });
+}
+
 export function reloadTimeline(input: Timeline, fromRun: "A" | "B", fromAct: 1 | 2): Timeline {
   const state = timelineSchema.parse(input);
   if (state.phase === "review_premises") {

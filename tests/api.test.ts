@@ -16,6 +16,38 @@ beforeEach(() => vi.stubEnv("SIM_SIGNING_SECRET", "unit-test-signing-secret-with
 afterEach(() => vi.unstubAllEnvs());
 
 describe("API 入口与闭环", () => {
+  it("首幕改选后可切回 A 线，继续两线各自的存档并完成结局", async () => {
+    const generate = vi.fn().mockResolvedValue(narrative);
+    const api = createApi({ search: vi.fn().mockResolvedValue(noSources), generate });
+    let envelope = sealSession(createTimeline(initial, [], "early-compare"));
+    async function move(operation: "step" | "reload", input: object) {
+      const result = await api[operation](request({ requestId: "early-compare", envelope, ...input }));
+      expect(result.status).toBe(200);
+      envelope = (await result.json()).envelope;
+      return verifySession(envelope);
+    }
+    await move("step", { runId: "A", action: { choiceId: "focus" } });
+    await move("reload", { fromRun: "A", fromAct: 1 });
+    const compared = await move("step", { runId: "B", action: { choiceId: "focus_b" } });
+    expect(compared.runs.B?.history[0].before).toEqual(compared.runs.A.history[0].before);
+    expect(compared.runs.A.history[0].frame).toEqual(compared.runs.B?.history[0].frame);
+    const count = generate.mock.calls.length;
+    const resumed = await move("reload", { resumeRun: "A" });
+    expect(resumed.activeRunId).toBe("A");
+    expect(resumed.runs).toEqual(compared.runs);
+    expect(generate).toHaveBeenCalledTimes(count);
+    for (const runId of ["A", "B"] as const) {
+      if (runId === "B") await move("reload", { resumeRun: "B" });
+      await move("step", { runId, action: { choiceId: "pause" } });
+      await move("step", { runId, action: { choiceId: "pause" } });
+    }
+    const final = verifySession(envelope);
+    expect(final.runs.A.ending).not.toBeNull();
+    expect(final.runs.B?.ending).not.toBeNull();
+    expect(final.runs.A.history[0]).toEqual(compared.runs.A.history[0]);
+    expect(final.runs.B?.history[0]).toEqual(compared.runs.B?.history[0]);
+  });
+
   it("完整双轨长叙事超过64KB时，仍可完成最后一步与行动卡", async () => {
     const rich: Narrative = {
       kind: "model",

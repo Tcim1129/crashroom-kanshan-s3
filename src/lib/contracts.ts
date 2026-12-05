@@ -243,12 +243,16 @@ export const stepRequestSchema = z.strictObject({
   action: actionSchema,
   kanshanReply: z.string().trim().max(200).optional(),
 });
-export const reloadRequestSchema = z.strictObject({
+const checkpointRequest = z.strictObject({
   requestId: requestIdSchema,
   envelope: envelopeSchema,
   fromRun: z.enum(["A", "B"]),
   fromAct: z.union([z.literal(1), z.literal(2)]),
 });
+export const reloadRequestSchema = z.union([
+  checkpointRequest,
+  checkpointRequest.omit({ fromRun: true, fromAct: true }).extend({ resumeRun: z.enum(["A", "B"]) }),
+]);
 export const planRequestSchema = z.strictObject({
   requestId: requestIdSchema,
   envelope: envelopeSchema,
