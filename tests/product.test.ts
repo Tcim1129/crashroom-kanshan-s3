@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditSingleSource } from "../src/lib/evidence";
 import { extractDecisionOptions } from "../src/lib/premises";
 import { queryPreservesDecision, searchQuery } from "../src/lib/search-query";
+import { buildCalendarIcs, buildWeChatDiscussText } from "../src/lib/export-plan";
 import { createTimeline, applyChoice, reloadTimeline, canFollowAction, withNarrative } from "../src/lib/timeline";
 import { deriveDualTrackDiff } from "../src/lib/analytics";
 import { deriveSimulationFacts } from "../src/lib/decision-context";
@@ -27,7 +28,11 @@ describe("产品审查回归：真实条件、行动与后果", () => {
     const adverb = split("我还是想稳一点，到底是考研还是工作？");
     expect(adverb).toEqual({ optionA: expect.stringContaining("考研"), optionB: expect.stringContaining("工作") });
     expect(adverb.optionA).not.toMatch(/稳一点|到底|^是/);
-    for (const option of [startup, grad, adverb].flatMap(o => [o.optionA, o.optionB])) expect(option).not.toMatch(/纠结|家里|因为|秋招快/);
+    const longContext = split("我很纠结，暑假家里想让我考公，我到底考研还是秋招，好焦虑不知道怎么选？");
+    expect(longContext).toEqual({ optionA: "考研", optionB: "秋招" });
+    const abIntro = split("我在纠结A和B，到底是去大厂还是去国企，求建议！");
+    expect(abIntro).toEqual({ optionA: "去大厂", optionB: "去国企" });
+    for (const option of [startup, grad, adverb, longContext, abIntro].flatMap(o => [o.optionA, o.optionB])) expect(option).not.toMatch(/纠结|家里|因为|秋招快|好焦虑|不知道怎么选|求建议/);
     // Existing phrasing stays stable.
     expect(split("4天冲黑客松，还是准备9天后的六级考试？").optionB).toBe("准备9天后的六级考试");
   });
@@ -92,6 +97,53 @@ describe("产品审查回归：真实条件、行动与后果", () => {
     const filtered = filterAndAuditEvidence([sameTitle1, sameTitle2, distinctTitle], gradVsOffer);
     expect(filtered.kept.map((e) => e.id)).not.toEqual(expect.arrayContaining(["zhihu:t1", "zhihu:t2"]));
     expect(filtered.kept.some((e) => e.id === "zhihu:t3")).toBe(true);
+  });
+  it("微信参谋短文案与 48 小时手机日历提醒（.ics）生成完整可用（2026-12-06）", () => {
+    const samplePlan = {
+      id: "plan-demo-1",
+      createdAt: "2026-12-06T12:00:00.000Z",
+      decision: "全力备考本专业研究生，还是签互联网运营岗 offer？",
+      category: "求职" as const,
+      prerequisites: ["还没核清三方违约金与报到截止日"],
+      confirmedStopLoss: "不借钱、不通宵",
+      minimumAction: {
+        text: "花 20 分钟给 HR 发消息确认三方违约金与最晚签约日，把答复截图存档。",
+        withinHours: 48 as const,
+        timeMinutes: 20,
+        budgetCny: 0 as const,
+      },
+      expectedRecord: "一份带日期和违约金数额的确认记录",
+      fallbackPlan: "先查校招群往届贴记录口径",
+      comparison: [
+        { runId: "A" as const, tradeoff: "拿到真题摸底记录，但 offer 窗口受挤压", resources: { timeHours: 12, budgetCny: 0, preparations: [], fallback: "保留" as const } },
+        { runId: "B" as const, tradeoff: "核清了岗位条款，但考研进度未推进", resources: { timeHours: 10, budgetCny: 0, preparations: [], fallback: "保留" as const } },
+      ],
+      closing: "先补齐最贵的一条事实，再做决定。",
+      disclaimer: "模拟情景，非真实因果预测" as const,
+    };
+    const wechat = buildWeChatDiscussText(samplePlan);
+    expect(wechat).toContain("帮我参谋一下");
+    expect(wechat).toContain("走路线 A 的代价");
+    expect(wechat).toContain("走路线 B 的代价");
+    expect(wechat).toContain("20 分钟");
+    const ics = buildCalendarIcs(samplePlan, new Date(2026, 11, 6, 14, 0, 0));
+    expect(ics).toContain("BEGIN:VCALENDAR");
+    expect(ics).toContain("BEGIN:VEVENT");
+    expect(ics).toContain("DTSTART:20261207T200000");
+    expect(ics).toContain("DTEND:20261207T202000");
+    expect(ics).toContain("BEGIN:VALARM");
+    expect(ics).toContain("END:VCALENDAR");
+    // RFC 5545 §3.1: every physical line must be <= 75 UTF-8 octets, and carry-forward sentence must enter userFacts cleanly without polluting A/B split.
+    for (const physicalLine of ics.split("\r\n")) {
+      expect(new TextEncoder().encode(physicalLine).length).toBeLessThanOrEqual(75);
+    }
+    const carried = "上次实测已确认：刚问了HR违约金5000。我大四，纠结考研还是签互联网运营岗 offer";
+    expect(extractDecisionOptions({ ...base, category: "求职", decision: carried })).toEqual({
+      optionA: "考研",
+      optionB: "签互联网运营岗 offer",
+    });
+    const timeline = createTimeline({ ...base, category: "求职", decision: carried }, [], "carry-check");
+    expect(timeline.decisionContext?.userFacts.some((f) => f.includes("违约金5000"))).toBe(true);
   });
   it("不把四级改成六级，检索保留独立开发和外包两边", () => {
     expect(searchQuery({...base,decision:"2天后黑客松截止，30天后四级，继续比赛还是复习四级？"})).not.toContain("六级");

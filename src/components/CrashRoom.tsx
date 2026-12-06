@@ -30,6 +30,7 @@ import {
   Kanshan,
   KanshanResponse,
   MainFlowBar,
+  PendingProgress,
   PlanCard,
   PremiseReviewStage,
   premiseOriginLabels,
@@ -174,7 +175,9 @@ export default function CrashRoom() {
   const [timeInput, setTimeInput] = useState<string>("16");
   const [budgetInput, setBudgetInput] = useState<string>("0");
   const [dailyInput, setDailyInput] = useState<string>("2");
+  const [conditionsOpen, setConditionsOpen] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false);
+  const [dismissedFindingId, setDismissedFindingId] = useState<string | null>(null);
   const [freeAction, setFreeAction] = useState("");
   const [noteOpen, setNoteOpen] = useState(false);
   const [kanshanReply, setKanshanReply] = useState("");
@@ -419,15 +422,17 @@ export default function CrashRoom() {
       : kanshanMood === "loading"
         ? "正在向知乎检索线索并整理前提…"
         : isReviewPremises
-          ? "先标出哪些前提还不清楚，再一起开演。"
+          ? "先标出哪几件事还没摸清，再一起开演。"
           : kanshanMood === "plan"
-            ? "这一步验证动作收好了，决定交还给你。"
+            ? "这一步验证小事收好了，决定交还给你。"
             : kanshanMood === "rewind"
               ? "同条件下换个选择，看看代价怎么变化。"
               : kanshanMood === "ending"
-                ? "首次路线放完了，要不要选一幕改选对照？"
+                ? state?.activeRunId === "B"
+                  ? "改选路线放完了，可以回去补完原线对照，或直接带走小事。"
+                  : "首次路线放完了，要不要选一幕改选对照？"
                 : bufferSqueezed
-                  ? "缓冲已进警戒区，推进前记得留意底线。"
+                  ? "余量已偏紧，推进前记得留意底线。"
                   : state
                     ? "看清每一步的模拟代价与未知项。"
                     : "定好你要比较的两边，先演一遍。");
@@ -793,9 +798,42 @@ export default function CrashRoom() {
                   </h1>
                   <p>按你的真实处境写下犹豫的两边，系统先去知乎找可对照经历与条件差异，再陪你演一遍不同做法的代价。</p>
                 </div>
-                {latestFinding && (
+                {latestFinding && dismissedFindingId !== latestFinding.plan.id && (
                   <aside className="conversation-note" aria-label="上次的行动回访">
-                    <strong>你上次记下</strong>
+                    <div className="finding-top">
+                      <strong>你上次记下的实际发现</strong>
+                      <div className="finding-actions">
+                        <button
+                          type="button"
+                          className="clear-link"
+                          disabled={busy}
+                          onClick={() => {
+                            const cleanNote = latestFinding.review.note!.trim().replace(/[。！!？?；;\s]+$/u, "");
+                            const prefix = `上次实测已确认：${cleanNote}。`;
+                            setForm((prev) => {
+                              if (prev.decision.includes(cleanNote)) return prev;
+                              const rest = prev.decision.trim();
+                              return {
+                                ...prev,
+                                decision: rest ? `${prefix}${rest}` : `${prefix}现在纠结`,
+                                optionA: undefined,
+                                optionB: undefined,
+                              };
+                            });
+                            document.getElementById("decision")?.focus();
+                          }}
+                        >
+                          带进本次决定
+                        </button>
+                        <button
+                          type="button"
+                          className="clear-link"
+                          onClick={() => setDismissedFindingId(latestFinding.plan.id)}
+                        >
+                          先隐藏
+                        </button>
+                      </div>
+                    </div>
                     <p>{latestFinding.review.note}</p>
                     <small>{latestFinding.plan.decision} · 本机记录</small>
                   </aside>
@@ -910,7 +948,37 @@ export default function CrashRoom() {
                           )}
                         </div>
 
-                  {/* Core 2 & 3: Committed Hours & Budget (Always Visible, Crisp & Independent!) */}
+                  {/* Lightweight 1-Line Default Conditions Bar (10-second start on mobile; 1 tap opens full customization!) */}
+                  <div className={`conditions-summary-card ${conditionsOpen ? "open" : ""}`}>
+                    <div className="csc-head">
+                      <div className="csc-pills" aria-label="本轮默认条件摘要">
+                        <span className="csc-pill">
+                          {previewHorizonDays > 14 ? `先演前 ${previewWindowDays} 天` : `${previewWindowDays} 天内`}
+                        </span>
+                        <span className="csc-pill">投入 {form.timeHours}h（日均 {previewDailyHours}h）</span>
+                        <span className="csc-pill">预算 {formatBudget(form.budgetCny)}</span>
+                        <span className="csc-pill stoploss">底线：{form.stopLoss.slice(0, 22)}{form.stopLoss.length > 22 ? "…" : ""}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="csc-toggle"
+                        aria-expanded={conditionsOpen}
+                        disabled={busy}
+                        onClick={() => setConditionsOpen((prev) => !prev)}
+                      >
+                        {conditionsOpen ? "收起条件 ▲" : "修改时长 / 预算 / 底线 ▾"}
+                      </button>
+                    </div>
+                    {!conditionsOpen && previewBeyondHours > 0 && (
+                      <p className="wb-window-note" role="note">
+                        本轮三幕先演前 {previewWindowDays} 天（最多安排 {previewWindowCap}h）；多出的 {previewBeyondHours}h 留给更后面的日子，不会自动消耗。
+                      </p>
+                    )}
+                  </div>
+
+                  {conditionsOpen && (
+                    <div className="conditions-drawer-body">
+                  {/* Core 2 & 3: Committed Hours & Budget (Always Visible When Expanded, Crisp & Independent!) */}
                   <div className="wb-section">
                     <div className="core-two-grid">
                       <div className="wb-field">
@@ -1190,13 +1258,15 @@ export default function CrashRoom() {
                       </div>
                     )}
                   </div>
+                    </div>
+                  )}
 
                   {/* Launch Bar — Honest Loading + Cancel */}
                   <div className="wb-launch">
                     <div className="launch-row">
                       <button type="submit" className="button button-primary start-button" disabled={busy || !form.decision.trim()}>
                         <Icon name="film" size={18} />
-                        {busy ? "正在检索知乎经历与风险前提…" : "找相关经历，核对关键前提 →"}
+                        {busy ? "正在检索知乎经历…" : "找知乎经历，先核 3 件事 →"}
                       </button>
                       {room.pending === "start" && (
                         <button type="button" className="button button-outline cancel-start-btn" onClick={room.cancelPending}>
@@ -1205,10 +1275,7 @@ export default function CrashRoom() {
                       )}
                     </div>
                     {room.pending === "start" && (
-                      <div className="working-message inline-wait" role="status" aria-live="polite">
-                        <span className="film-spinner" />
-                        <span>正在请求知乎公开检索并整理本轮前提，请稍候；取消不会清空已填内容。</span>
-                      </div>
+                      <PendingProgress kind="start" note="取消不会清空已填内容。" inline />
                     )}
                   </div>
                 </form>
@@ -1282,10 +1349,7 @@ export default function CrashRoom() {
               onInspectConditions={() => setInspectorOpen(true)}
             />
             {busy && (
-              <div className="working-message" role="status">
-                <span className="film-spinner" />
-                {room.pending === "plan" ? "正在针对选定前提生成 48 小时验证动作…" : "正在倒带…"}
-              </div>
+              <PendingProgress kind={room.pending === "plan" ? "plan" : "reload"} />
             )}
           </div>
         ) : inPlan ? (
@@ -1313,10 +1377,7 @@ export default function CrashRoom() {
               onBackToDiff={() => setShowPlanView(false)}
             />
             {busy && (
-              <div className="working-message" role="status">
-                <span className="film-spinner" />
-                正在按新选中的待确认前提重新生成验证动作…
-              </div>
+              <PendingProgress kind="plan" />
             )}
           </div>
         ) : (
@@ -1442,7 +1503,7 @@ export default function CrashRoom() {
                       </span>
                     </div>
                     <span className={`generation-label ${activeAdaptation.kind}`}>
-                      {activeAdaptation.kind === "model" ? "AI 动态推演" : "事件剧本推演"}
+                      {activeAdaptation.kind === "model" ? "AI 实时排演" : "固定剧本排演"}
                     </span>
                   </div>
 
@@ -1498,6 +1559,13 @@ export default function CrashRoom() {
                   <p className="scene-prose">{activeAdaptation.scene}</p>
                   <p className="scene-tension-line">{activeAdaptation.tension}</p>
 
+                  {busy && (
+                    <PendingProgress
+                      kind={room.pending === "reload" ? "reload" : room.pending === "plan" ? "plan" : "step"}
+                      inline
+                    />
+                  )}
+
                   {/* Bound Concrete Choices: 3 Situation-Born Actions + 1 Calm Pause Bar */}
                   <div className="scene-choices" aria-label="选择本幕行动">
                     {(() => {
@@ -1520,7 +1588,7 @@ export default function CrashRoom() {
                               <div className="choice-title-row">
                                 <span className={`strategy-pill ${sideTag.cls}`}>{sideTag.text}</span>
                                 <strong className="choice-label-only">{choice.label}</strong>
-                                {activeAdaptation.kind === "model" && !activeAdaptation.dynamicChoices?.some(item => item.id === choice.id) && <small>规则行动</small>}
+                                {activeAdaptation.kind === "model" && !activeAdaptation.dynamicChoices?.some(item => item.id === choice.id) && <small>保底选项</small>}
                               </div>
                               <span className="choice-reason-sub">{choice.resourceDelta.reason}</span>
                               {choice.opportunityCost && (
@@ -1557,7 +1625,7 @@ export default function CrashRoom() {
                           <div className="choice-title-row">
                             <span className="strategy-pill pause">暂缓守底</span>
                             <strong className="choice-label-only">{choice.label}</strong>
-                            {activeAdaptation.kind === "model" && !activeAdaptation.dynamicChoices?.some(item => item.id === "pause") && <small>规则行动</small>}
+                            {activeAdaptation.kind === "model" && !activeAdaptation.dynamicChoices?.some(item => item.id === "pause") && <small>保底选项</small>}
                           </div>
                           {choice.opportunityCost && (
                             <span className="choice-tradeoff-sub">代价：{choice.opportunityCost}</span>
@@ -1577,7 +1645,7 @@ export default function CrashRoom() {
                         <span className={`afp-origin ${activePremise.origin}`}>
                           {premiseOriginLabels[activePremise.origin]}
                         </span>
-                        <span>待核对前提：{activePremise.statement}</span>
+                        <span>还没摸清：{activePremise.statement}</span>
                         <em>{premiseStatusLabels[activePremise.userStatus]}</em>
                       </p>
                     )}
@@ -1645,7 +1713,7 @@ export default function CrashRoom() {
                   <div className="scene-topline">
                     <span className="act-badge">{state.activeRunId === "A" ? "首次路线 A" : "改选路线 B"} · 阶段后果</span>
                     <span className={`generation-label ${activeAdaptation.kind}`}>
-                      {activeAdaptation.kind === "model" ? "AI 动态推演" : "事件剧本推演"}
+                      {activeAdaptation.kind === "model" ? "AI 实时排演" : "固定剧本排演"}
                     </span>
                   </div>
                   {run && <KanshanResponse run={run} line={activeAdaptation.kanshanReplyLine} />}
@@ -1692,36 +1760,63 @@ export default function CrashRoom() {
 
                   <SingleEndingStats state={state} run={run!} />
 
-                  {!state.runs.B && <div className="ending-cta-stack">
-                    <button
-                      className="button button-rewind-hero"
-                      disabled={busy}
-                      onClick={() => requestReload("A", 1)}
-                    >
-                      <Icon name="rewind" size={18} />
-                      从第 1 幕改选另一条路，同起点对照 A / B 两条过程 →
-                    </button>
-                    <div className="ending-sub-actions">
-                      <button
-                        type="button"
-                        className="text-button rewind-link"
-                        disabled={busy}
-                        onClick={() => requestReload("A", 2)}
-                      >
-                        或从第 2 幕中途转向改选
-                      </button>
-                      <button
-                        type="button"
-                        className="text-button"
-                        disabled={busy}
-                        onClick={() => setShowSkipPlanPicker((prev) => !prev)}
-                      >
-                        {showSkipPlanPicker ? "收起单线生成" : "暂不改选，直接带走验证动作"}
-                      </button>
+                  {!bothRunsEnded && (
+                    <div className="ending-cta-stack">
+                      {state.activeRunId === "A" && !state.runs.B ? (
+                        <>
+                          <button
+                            className="button button-rewind-hero"
+                            disabled={busy}
+                            onClick={() => requestReload("A", 1)}
+                          >
+                            <Icon name="rewind" size={18} />
+                            从第 1 幕改选另一条路，同起点对照 A / B 两条过程 →
+                          </button>
+                          <div className="ending-sub-actions">
+                            <button
+                              type="button"
+                              className="text-button rewind-link"
+                              disabled={busy}
+                              onClick={() => requestReload("A", 2)}
+                            >
+                              或从第 2 幕中途转向改选
+                            </button>
+                            <button
+                              type="button"
+                              className="text-button"
+                              disabled={busy}
+                              onClick={() => setShowSkipPlanPicker((prev) => !prev)}
+                            >
+                              {showSkipPlanPicker ? "收起单线生成" : "暂不改选，直接带走验证动作"}
+                            </button>
+                          </div>
+                        </>
+                      ) : otherRun?.current ? (
+                        <>
+                          <button
+                            className="button button-rewind-hero"
+                            disabled={busy}
+                            onClick={() => void room.resumeRun(otherRun.id)}
+                          >
+                            <Icon name="arrow" size={18} />
+                            回去走完 {otherRun.id} 线第 {otherRun.current.act} 幕，看完整 A / B 双轨对照 →
+                          </button>
+                          <div className="ending-sub-actions">
+                            <button
+                              type="button"
+                              className="text-button"
+                              disabled={busy}
+                              onClick={() => setShowSkipPlanPicker((prev) => !prev)}
+                            >
+                              {showSkipPlanPicker ? "收起单线生成" : `暂不补完 ${otherRun.id} 线，直接带走验证动作`}
+                            </button>
+                          </div>
+                        </>
+                      ) : null}
                     </div>
-                  </div>}
+                  )}
 
-                  {showSkipPlanPicker && !state.runs.B && (
+                  {showSkipPlanPicker && !bothRunsEnded && (
                     <div className="skip-plan-drawer">
                       <TargetPremisePicker
                         premises={state.premises ?? []}
@@ -1745,15 +1840,10 @@ export default function CrashRoom() {
                 </section>
               ) : null}
 
-              {busy && (
-                <div className="working-message" role="status">
-                  <span className="film-spinner" />
-                  {room.pending === "reload"
-                    ? "正在保留原线并切入改选分支…"
-                    : room.pending === "plan"
-                      ? "正在针对选定前提生成 48 小时验证动作…"
-                      : "AI 正在结合已发生事实推演下一幕情景…"}
-                </div>
+              {busy && !frame && (
+                <PendingProgress
+                  kind={room.pending === "reload" ? "reload" : room.pending === "plan" ? "plan" : "step"}
+                />
               )}
             </div>
 

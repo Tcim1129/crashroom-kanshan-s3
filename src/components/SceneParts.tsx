@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import type {
   ActionPlan,
   Choice,
@@ -14,7 +14,13 @@ import type {
 } from "@/lib/contracts";
 import type { SearchResult } from "@/lib/schemas";
 import { deriveBufferLevel, deriveCostDossier, deriveDualTrackDiff, derivePrerequisiteLedger, sameAction } from "@/lib/analytics";
-import { exportPlanPng } from "@/lib/export-plan";
+import {
+  buildWeChatDiscussText,
+  downloadCalendarReminder,
+  renderPlanPng,
+  triggerBlobDownload,
+  type RenderedPlanImage,
+} from "@/lib/export-plan";
 import { presentedNarrative } from "@/lib/narrative-facts";
 import { stepCapacity, observationLabel } from "@/lib/decision-context";
 import {
@@ -54,10 +60,74 @@ export const premiseOriginLabels: Record<PremiseOrigin, string> = {
 };
 
 export const premiseStatusLabels: Record<PremiseStatus, string> = {
-  applies: "符合我",
-  not_applicable: "不符合",
-  unknown: "还不清楚",
+  applies: "我确实这样",
+  not_applicable: "不是我情况",
+  unknown: "还没摸清",
 };
+
+const PHASE_STEPS: Record<"start" | "confirm" | "step" | "reload" | "plan", [string, string, string]> = {
+  start: [
+    "正在提炼关键词，去知乎找真实个人复盘…",
+    "正在按你的处境过滤无关帖与推广内容…",
+    "正在整理开演前最值得先核对的 3 件事…",
+  ],
+  confirm: [
+    "正在锁定本轮知乎线索与你的底线…",
+    "正在对照同款处境的常见卡点…",
+    "刘看山正在排演第 1 幕场景（通常 12–18 秒）…",
+  ],
+  step: [
+    "正在记下你刚才的选择与剩余时间账本…",
+    "正在结合知乎线索与上一步变化推演阻力…",
+    "刘看山正在排演下一幕场景（通常 12–18 秒）…",
+  ],
+  reload: [
+    "正在完整保留首次路线 A…",
+    "正在切回同起点分支，准备改选另一条路…",
+    "即将进入改选路线 B…",
+  ],
+  plan: [
+    "正在核对选中的未确认项与你的止损红线…",
+    "正在拆一件 48 小时内 0 预算可落地的补证小事…",
+    "即将生成可转发、可加日历的行动卡片…",
+  ],
+};
+
+export function PendingProgress({
+  kind,
+  note,
+  inline = false,
+}: {
+  kind: "start" | "confirm" | "step" | "reload" | "plan";
+  note?: string;
+  inline?: boolean;
+}) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    setElapsed(0);
+    const id = window.setInterval(() => setElapsed((prev) => prev + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [kind]);
+  const steps = PHASE_STEPS[kind];
+  const stageIdx = elapsed < 3 ? 0 : elapsed < 8 ? 1 : 2;
+  return (
+    <div className={`working-message phased ${inline ? "inline-wait" : ""}`} role="status" aria-live="polite">
+      <div className="wm-top">
+        <span className="film-spinner" />
+        <strong className="wm-headline">{steps[stageIdx]}</strong>
+        {elapsed >= 2 && <em className="wm-timer">已等待 {elapsed}s</em>}
+      </div>
+      <div className="wm-dots" aria-hidden="true">
+        {steps.map((label, idx) => (
+          <span key={label} className={idx < stageIdx ? "done" : idx === stageIdx ? "active" : ""}>
+            {idx + 1}. {label.replace(/（.*?）|…/g, "")}
+          </span>
+        ))}
+      </div>
+      {note && <small className="wm-note">{note}</small>}
+    </div>
+  );
+}
 
 const searchStatusNotes: Record<SearchResult["status"], string> = {
   ok: "已检索到知乎公开摘要线索",
@@ -85,10 +155,10 @@ export function MainFlowBar({
   onNavigate: (target: 1 | 2 | 3 | 4) => void;
 }) {
   const items = [
-    { num: 1 as const, label: "设定决定" },
-    { num: 2 as const, label: "核对前提" },
-    { num: 3 as const, label: "试走与对照" },
-    { num: 4 as const, label: "带走行动" },
+    { num: 1 as const, label: "写下纠结" },
+    { num: 2 as const, label: "先核 3 件事" },
+    { num: 3 as const, label: "三幕彩排" },
+    { num: 4 as const, label: "带走小事" },
   ];
   return (
     <nav className="main-flow-bar" aria-label="体验主线">
@@ -181,7 +251,7 @@ export function CompactResourceBar({ state }: { state: Timeline }) {
     <div className={`compact-resources ${squeezed ? "squeezed" : ""}`} aria-label="当前模拟剩余资源">
       <div className="cr-item">
         <span className="cr-label">
-          尚未投入精力（估算）
+          本轮剩余可用时间
         </span>
         <strong>{formatDuration(run.resources.timeHours, original.dailyHours)}</strong>
         {run.current && inWindow<run.resources.timeHours && <small>
@@ -193,16 +263,16 @@ export function CompactResourceBar({ state }: { state: Timeline }) {
         </div>
       </div>
       <div className="cr-item">
-        <span className="cr-label">模拟剩余预算（估算）</span>
+        <span className="cr-label">本轮剩余预算</span>
         <strong>{formatBudget(run.resources.budgetCny)}</strong>
-        <div className="cr-bar budget">
+        <div className={`cr-bar budget`}>
           <i style={{ width: `${original.budgetCny > 0 ? budgetPct : 100}%` }} />
         </div>
       </div>
       <div className="cr-status">
         <span className={`fallback-pill ${squeezed ? "squeezed" : bufferLevel === "收紧" ? "tight" : "safe"}`}>
           <Icon name={squeezed ? "pause" : "check"} size={13} />
-          {squeezed ? "缓冲警戒 (≤25%)" : bufferLevel === "收紧" ? "缓冲收紧" : "缓冲充裕"}
+          {squeezed ? "余量紧张 (≤25%)" : bufferLevel === "收紧" ? "余量收紧" : "余量充裕"}
         </span>
       </div>
     </div>
@@ -264,12 +334,12 @@ export function PremiseReviewStage({
     <section className="premise-review-stage" aria-label="核对风险前提">
       <div className="pr-head">
         <div>
-          <span className="eyebrow">第 2 步 · 核对关键前提</span>
+          <span className="eyebrow">第 2 步 · 动手前先核 3 件事</span>
           <h1 ref={headingRef} tabIndex={-1}>
-            先看清要比较的两边，再标出哪些前提还不确定
+            先看清要比较的两边，再标出哪几件事还没摸清
           </h1>
           <p className="pr-sub">
-            不用读完所有原帖；默认保持「还不清楚」也可以直接开演。提交后将冻结本轮来源与条件，用于同条件对照。
+            不用读完所有原帖；拿不准的保持「还没摸清」就能直接开演。开演后会锁定这批来源与条件，方便两条路同起点对照。
           </p>
         </div>
         <button type="button" className="text-button back-setup-btn" disabled={busy} onClick={onBackToEdit}>
@@ -422,7 +492,7 @@ export function PremiseReviewStage({
           return (
             <article key={p.id} className={`premise-card origin-${p.origin}`}>
               <div className="pc-top">
-                <span className="pc-index">前提 0{index + 1}</span>
+                <span className="pc-index">核对项 0{index + 1}</span>
                 <span className={`pc-origin ${p.origin}`}>{premiseOriginLabels[p.origin]}</span>
               </div>
 
@@ -489,10 +559,11 @@ export function PremiseReviewStage({
       <div className="pr-footer">
         <button type="button" className="button button-primary pr-start-btn" disabled={busy} onClick={handleSubmit}>
           <Icon name="film" size={18} />
-          {busy ? "正在冻结条件并进入第 1 幕…" : hasZhihu ? "按这些条件开始预演 →" : "以无来源假设继续预演 →"}
+          {busy ? "正在排演第 1 幕，请稍候…" : hasZhihu ? "按这些条件开始彩排 →" : "不依赖来源，直接开始彩排 →"}
         </button>
+        {busy && <PendingProgress kind="confirm" inline />}
         <small>
-          提示：点击「符合 / 不符合」仅代表你的自述判断，不代表系统替你完成现实核实；「还不清楚」的项会进入后续补证清单。
+          提示：选「我确实这样 / 不是我情况」只代表你的自述，不等于现实已核实；标为「还没摸清」的项会进入最后的 48 小时补证清单。
         </small>
       </div>
     </section>
@@ -766,7 +837,7 @@ export function TargetPremisePicker({
                 <span className="tpp-dot" />
                 <div className="tpp-text">
                   <b>{p.statement}</b>
-                  <small>{premiseOriginLabels[p.origin]} · 你曾标为「不符合」，点此可重新复核</small>
+                  <small>{premiseOriginLabels[p.origin]} · 你曾标为「不是我情况」，点此可重新复核</small>
                 </div>
               </button>
             ))}
@@ -781,8 +852,8 @@ export function TargetPremisePicker({
       <div className="tpp-head">
         <strong>
           {unknowns.length > 0
-            ? "选 1 项待确认前提，生成未来 48 小时的补证动作"
-            : "本轮无「还不清楚」项 · 可选 1 项「符合我」的前提留存现实书面/实测记录"}
+            ? "挑 1 件还没摸清的事，生成未来 48 小时能落地的补证小事"
+            : "本轮都已自述确认 · 可挑 1 项「我确实这样」留存现实书面/实测记录"}
         </strong>
         <span>默认按当前路线推荐，可点选切换</span>
       </div>
@@ -890,7 +961,7 @@ export function DualTrackShowcase({
               <span className={`versus-badge ${kind}`}>{tag}</span>
               <span className="versus-code">{dossier.archiveCode}</span>
               <span className={`fallback-pill ${dossier.fallbackSqueezed ? "squeezed" : dossier.bufferLevel === "收紧" ? "tight" : "safe"}`}>
-                {dossier.fallbackSqueezed ? "缓冲警戒" : dossier.bufferLevel === "收紧" ? "缓冲收紧" : "缓冲充裕"}
+                {dossier.fallbackSqueezed ? "余量紧张" : dossier.bufferLevel === "收紧" ? "余量收紧" : "余量充裕"}
               </span>
             </div>
 
@@ -1077,7 +1148,7 @@ export function SingleEndingStats({ state, run }: { state: Timeline; run: Run })
           估算剩 {formatDuration(run.resources.timeHours, daily)} · {formatBudget(run.resources.budgetCny)}
         </span>
         <span className={`stat-pill ${dossier.fallbackSqueezed ? "warn" : "safe"}`}>
-          {dossier.fallbackSqueezed ? "缓冲警戒" : dossier.bufferLevel === "收紧" ? "缓冲收紧" : "缓冲充裕"}
+          {dossier.fallbackSqueezed ? "余量紧张" : dossier.bufferLevel === "收紧" ? "余量收紧" : "余量充裕"}
         </span>
         <span className="stat-pill">现实待确认前提 {dossier.uncheckedCount} 项</span>
       </div>
@@ -1121,23 +1192,76 @@ export function PlanCard({
   onBackToDiff?: () => void;
 }) {
   const [exporting, setExporting] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [previewPng, setPreviewPng] = useState<RenderedPlanImage | null>(null);
+  const [copiedMode, setCopiedMode] = useState<"wechat" | "full" | null>(null);
+  const [calendarSaved, setCalendarSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [findingNote, setFindingNote] = useState(review?.note ?? "");
 
-  async function download() {
+  // Keep local note input in sync when switching saved plans or target premises!
+  useEffect(() => {
+    setFindingNote(review?.note ?? "");
+  }, [plan.id, review?.note]);
+
+  useEffect(() => {
+    if (!previewPng) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        setPreviewPng(null);
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [previewPng]);
+
+  async function openPngPreview() {
     setExporting(true);
     setError(null);
     try {
-      await exportPlanPng(plan);
+      const rendered = await renderPlanPng(plan);
+      setPreviewPng(rendered);
     } catch {
-      setError("图片暂未生成，请稍后再试。");
+      setError("图片暂未生成，请稍后再试或先复制文字发给朋友。");
     } finally {
       setExporting(false);
     }
   }
 
-  async function copyPlainText() {
+  async function copyText(text: string, mode: "wechat" | "full") {
+    setError(null);
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.top = "-9999px";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(area);
+        if (!ok) throw new Error("copy failed");
+      }
+      setCopiedMode(mode);
+      setTimeout(() => setCopiedMode((prev) => (prev === mode ? null : prev)), 2400);
+    } catch {
+      setError("当前浏览器禁止自动复制，请点「保存 PNG 卡片」长按保存发给朋友。");
+    }
+  }
+
+  function copyWeChatDiscuss() {
+    void copyText(buildWeChatDiscussText(plan), "wechat");
+  }
+
+  function copyPlainText() {
     const lines = [
       `【看山坏结局馆 · 现实验证预案${plan.archiveCode ? ` ${plan.archiveCode}` : ""}】`,
       `决定：${plan.decision}`,
@@ -1158,26 +1282,16 @@ export function PlanCard({
       plan.closing,
       "模拟情景，非真实因果预测；模拟消耗不等于现实支出。",
     ];
-    const text = lines.join("\n");
+    void copyText(lines.join("\n"), "full");
+  }
+
+  function addCalendarAlert() {
     try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const area = document.createElement("textarea");
-        area.value = text;
-        area.setAttribute("readonly", "");
-        area.style.position = "fixed";
-        area.style.top = "-9999px";
-        document.body.appendChild(area);
-        area.select();
-        const ok = document.execCommand("copy");
-        document.body.removeChild(area);
-        if (!ok) throw new Error("copy failed");
-      }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
+      downloadCalendarReminder(plan);
+      setCalendarSaved(true);
+      setTimeout(() => setCalendarSaved(false), 3000);
     } catch {
-      setError("当前浏览器禁止自动复制，请直接导出 PNG。");
+      setError("当前浏览器暂不支持直接导入日历文件，可以先复制文案到微信文件传输助手。");
     }
   }
 
@@ -1282,54 +1396,113 @@ export function PlanCard({
       <p className="plan-closing">{plan.closing}</p>
 
       <div className="plan-actions-row">
-        <button className="button button-ink" onClick={download} disabled={exporting}>
+        <button type="button" className="button button-ink" onClick={openPngPreview} disabled={exporting}>
           <Icon name="download" size={17} />
-          {exporting ? "生成图片中…" : "保存 PNG 卡片"}
+          {exporting ? "生成卡片中…" : "生成 PNG 卡片（长按存图）"}
         </button>
-        <button type="button" className="button button-outline" onClick={copyPlainText}>
+        <button type="button" className="button button-outline" onClick={copyWeChatDiscuss}>
           <Icon name="check" size={16} />
-          {copied ? "已复制" : "复制文字"}
+          {copiedMode === "wechat" ? "已复制，直接发微信吧" : "复制给朋友参谋"}
+        </button>
+        <button type="button" className="button button-outline" onClick={addCalendarAlert}>
+          <Icon name="calendar" size={16} />
+          {calendarSaved ? "已导出日历提醒 (.ics)" : "加到手机日历 (48h)"}
+        </button>
+        <button type="button" className="text-button" onClick={copyPlainText}>
+          {copiedMode === "full" ? "已复制完整清单" : "复制完整文字"}
         </button>
       </div>
 
-      {onReview && (
-        <div className="followup-bar" aria-label="行动回访记录">
-          <div className="followup-head">
-            <span>做完后记录一下（完成这一步不自动等于前提被证实）</span>
-            {review && <small>已记为「{reviewLabels[review.status]}」</small>}
+      {onReview && (() => {
+        const trimmedNote = findingNote.trim();
+        const savedNote = review?.note ?? "";
+        const canSaveNote = trimmedNote !== savedNote && (Boolean(trimmedNote) || Boolean(review));
+        return (
+          <div className="followup-bar" aria-label="行动回访记录">
+            <div className="followup-head">
+              <span>做完后记一句实际发现（会自动留在首页，方便下次带进新彩排）</span>
+              {review && <small>已记为「{reviewLabels[review.status]}」</small>}
+            </div>
+            <div className="followup-buttons">
+              {(["done", "adjusted", "deferred"] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  className={review?.status === status ? "selected" : ""}
+                  aria-pressed={review?.status === status}
+                  onClick={() => onReview(status, trimmedNote || undefined)}
+                >
+                  {reviewLabels[status]}
+                </button>
+              ))}
+            </div>
+            <div className="followup-note-row">
+              <input
+                type="text"
+                aria-label="行动回访的实际发现"
+                maxLength={160}
+                value={findingNote}
+                onChange={(e) => setFindingNote(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && canSaveNote) {
+                    e.preventDefault();
+                    onReview(review?.status ?? "done", trimmedNote || undefined);
+                  }
+                }}
+                placeholder="记下你的实际发现：比如“刚问了 HR 毁约金 5000”或“真题听力超时”…"
+              />
+              {canSaveNote && (
+                <button
+                  type="button"
+                  className="button-mini-primary"
+                  onClick={() => onReview(review?.status ?? "done", trimmedNote || undefined)}
+                >
+                  保存记录
+                </button>
+              )}
+            </div>
           </div>
-          <div className="followup-buttons">
-            {(["done", "adjusted", "deferred"] as const).map((status) => (
-              <button
-                key={status}
-                type="button"
-                className={review?.status === status ? "selected" : ""}
-                aria-pressed={review?.status === status}
-                onClick={() => onReview(status, findingNote.trim() || undefined)}
-              >
-                {reviewLabels[status]}
+        );
+      })()}
+
+      {previewPng && (
+        <div
+          className="modal-backdrop png-preview-backdrop"
+          onClick={() => setPreviewPng(null)}
+        >
+          <section
+            className="png-preview-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="预案卡片长按保存"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ppd-head">
+              <div>
+                <strong>手机 / 微信请长按下方图片保存或转发给朋友</strong>
+                <small>电脑用户可直接点下方“下载 PNG 文件”</small>
+              </div>
+              <button type="button" className="modal-close" aria-label="关闭卡片预览" onClick={() => setPreviewPng(null)}>
+                <Icon name="close" size={18} />
               </button>
-            ))}
-          </div>
-          <div className="followup-note-row">
-            <input
-              type="text"
-              aria-label="行动回访的实际发现"
-              maxLength={160}
-              value={findingNote}
-              onChange={(e) => setFindingNote(e.target.value)}
-              placeholder="记下你的实际发现：可行 / 发现阻力 / 仍不清楚…"
-            />
-            {review && findingNote.trim() !== (review.note ?? "") && (
+            </div>
+            <div className="ppd-image-wrap">
+              <img src={previewPng.dataUrl} alt="看山现实行动预案卡片，长按保存到相册" />
+            </div>
+            <div className="ppd-actions">
               <button
                 type="button"
-                className="button-mini-primary"
-                onClick={() => onReview(review.status, findingNote.trim())}
+                className="button button-ink"
+                onClick={() => triggerBlobDownload(previewPng.blob, previewPng.filename)}
               >
-                保存记录
+                <Icon name="download" size={16} />
+                下载 PNG 文件
               </button>
-            )}
-          </div>
+              <button type="button" className="button button-outline" onClick={() => setPreviewPng(null)}>
+                完成关闭
+              </button>
+            </div>
+          </section>
         </div>
       )}
 

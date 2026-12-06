@@ -43,8 +43,20 @@ export function splitDecisionSentence(text: string): { left: string; right: stri
   for (const hit of hits.reverse()) {
     const before = sentence.slice(0, hit.index).replace(/[，,\s]+$/u, "");
     const after = sentence.slice(hit.index! + hit[0].length).replace(/^[，,\s]+/u, "");
-    const left = marker ? before : before.split(/[，,]/u).filter(Boolean).at(-1) ?? before;
-    const right = after.split(/[，,]\s*(?=因为|由于|但是|但|可是|不过|毕竟|主要是|家里|目前|现在|我)/u)[0];
+    let left = before;
+    if (!marker) {
+      left = before.split(/[，,]/u).filter(Boolean).at(-1) ?? before;
+    } else if (/[，,]/u.test(before)) {
+      const parts = before.split(/[，,]/u).map((s) => s.trim()).filter(Boolean);
+      const tail = parts.at(-1) ?? before;
+      const head = parts.slice(0, -1).join("，");
+      const tailStartsChoice = /^(?:我(?:到底|究竟|该|想|要不要)?|到底|究竟|要不要|是(?!否))/u.test(tail);
+      const headIsContext = /(?:家里|父母|导师|老板|对象|朋友|目前|现在|已经|最近|暑假|寒假|大[一二三四]|研[一二三]|工作|其实|本来|纠结|犹豫|和|跟)/u.test(head);
+      if ((tailStartsChoice || headIsContext) && tail.replace(/^(?:我|到底|究竟|是|想)+/u, "").trim().length >= 2) {
+        left = tail;
+      }
+    }
+    const right = after.split(/[，,]\s*(?=因为|由于|但是|但|可是|不过|毕竟|主要是|家里|目前|现在|我|好焦虑|很焦虑|太焦虑|好迷茫|挺迷茫|不知道(?:怎么|该怎么)选|求建议|怎么办|纠结死了)/u)[0];
     if (left.replace(/^(?:我|到底|究竟|是)+/u, "").trim().length >= 2 && right.trim().length >= 2) return { left, right };
   }
   return null;
@@ -70,7 +82,7 @@ export function extractDecisionOptions(constraints: Pick<UserConstraints, "decis
     // Background remains in userConstraints.decision. A choice names a future action,
     // rather than swallowing every earlier sentence and every completed task.
     const a = cleanPhrase(split.left)
-      .replace(/^(?:我|大[一二三四]|研[一二三]|工作[一二三四五六七八九十\d]+年)[，,\s]*/u, "")
+      .replace(/^(?:我(?:到底|究竟|还是)?|大[一二三四]|研[一二三]|工作[一二三四五六七八九十\d]+年)[，,\s]*/u, "")
       .replace(/^(?:到底|究竟)?是(?!否)/u, "")
       .trim();
     const b = cleanPhrase(split.right);

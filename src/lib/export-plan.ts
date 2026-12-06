@@ -1,11 +1,23 @@
 import type { ActionPlan } from "./contracts";
 import { publicSiteUrl } from "./site";
 
-export async function exportPlanPng(plan: ActionPlan) {
+export type RenderedPlanImage = {
+  dataUrl: string;
+  blob: Blob;
+  filename: string;
+};
+
+export async function renderPlanPng(plan: ActionPlan): Promise<RenderedPlanImage> {
   await document.fonts.ready;
-  const qr = new Image();
-  qr.src = "/images/public-site-qr.png";
-  await qr.decode();
+  let qr: HTMLImageElement | null = null;
+  try {
+    const img = new Image();
+    img.src = "/images/public-site-qr.png";
+    await img.decode();
+    qr = img;
+  } catch {
+    qr = null;
+  }
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 6000;
@@ -154,27 +166,145 @@ export async function exportPlanPng(plan: ActionPlan) {
   y += 8;
   drawText("模拟情景，非真实因果预测。决定仍然属于你。", 19, "#566579", 32);
   y += 12;
-  ctx.drawImage(qr, left, y);
-  const qrTop = y;
-  y += 48;
-  drawText("扫码打开看山坏结局馆", 25, "#17273c", 38, "700", left + qr.width + 26, width - qr.width - 26);
-  drawText(publicSiteUrl, 20, "#475569", 34, "400", left + qr.width + 26, width - qr.width - 26);
-  y = Math.max(y, qrTop + qr.height);
+  if (qr) {
+    ctx.drawImage(qr, left, y);
+    const qrTop = y;
+    y += 48;
+    drawText("微信长按保存或转发给朋友参谋", 25, "#17273c", 38, "700", left + qr.width + 26, width - qr.width - 26);
+    drawText(`扫码体验 · ${publicSiteUrl}`, 20, "#475569", 34, "400", left + qr.width + 26, width - qr.width - 26);
+    y = Math.max(y, qrTop + qr.height);
+  } else {
+    drawText(`看山坏结局馆 · ${publicSiteUrl}`, 20, "#475569", 34, "400");
+  }
 
   const output = document.createElement("canvas");
   output.width = 1080;
   output.height = y + 48;
   output.getContext("2d")!.drawImage(canvas, 0, 0);
+  const dataUrl = output.toDataURL("image/png");
   const blob = await new Promise<Blob>((resolve, reject) =>
     output.toBlob(
       (value) => (value ? resolve(value) : reject(new Error("图片生成未完成，请再试一次。"))),
       "image/png",
     ),
   );
+  return {
+    dataUrl,
+    blob,
+    filename: `看山-现实行动预案-${plan.createdAt.slice(0, 10)}.png`,
+  };
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `看山-现实行动预案-${plan.createdAt.slice(0, 10)}.png`;
+  link.download = filename;
+  document.body.appendChild(link);
   link.click();
+  document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+export async function exportPlanPng(plan: ActionPlan) {
+  const rendered = await renderPlanPng(plan);
+  triggerBlobDownload(rendered.blob, rendered.filename);
+  return rendered;
+}
+
+/** Short, natural WeChat-ready snippet for asking a friend/partner for a second opinion. */
+export function buildWeChatDiscussText(plan: ActionPlan): string {
+  const lines = [
+    `帮我参谋一下：我最近在纠结「${plan.decision}」`,
+    ...plan.comparison.map((run) =>
+      `${run.runId === "A" ? "走路线 A 的代价" : "走路线 B 的代价"}：${run.tradeoff}`,
+    ),
+    `底线是：${plan.confirmedStopLoss}`,
+    `我打算 48 小时内先花 ${plan.minimumAction.timeMinutes} 分钟（¥0）做件小事拿实证：${plan.minimumAction.text}`,
+    ...(plan.expectedRecord ? [`做完想留下：${plan.expectedRecord}`] : []),
+    `你觉得我漏掉什么关键坑没？（用看山坏结局馆提前彩排的：${publicSiteUrl}）`,
+  ];
+  return lines.join("\n");
+}
+
+function escapeIcsText(raw: string): string {
+  return raw
+    .replace(/\\/g, "\\\\")
+    .replace(/\r?\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+/** Fold lines exceeding 75 UTF-8 octets per RFC 5545 §3.1 so iOS/macOS Calendar never truncates Chinese descriptions. */
+function foldIcsLine(line: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) return line;
+  const parts: string[] = [];
+  let current = "";
+  let bytes = 0;
+  let limit = 75;
+  for (const ch of line) {
+    const chBytes = encoder.encode(ch).length;
+    if (bytes + chBytes > limit && current) {
+      parts.push(current);
+      current = ch;
+      bytes = chBytes;
+      limit = 74; // Continuation line begins with 1 ASCII space octet
+    } else {
+      current += ch;
+      bytes += chBytes;
+    }
+  }
+  if (current) parts.push(current);
+  return parts.join("\r\n ");
+}
+
+function formatIcsLocalDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}T${pad(date.getHours())}${pad(date.getMinutes())}00`;
+}
+
+/** Pure client-side RFC 5545 calendar reminder scheduled inside the 48-hour action window. */
+export function buildCalendarIcs(plan: ActionPlan, now: Date = new Date()): string {
+  const start = new Date(now.getTime());
+  start.setDate(start.getDate() + 1);
+  start.setHours(20, 0, 0, 0);
+  const durationMins = Math.max(15, Math.min(60, Math.round(plan.minimumAction.timeMinutes)));
+  const end = new Date(start.getTime() + durationMins * 60 * 1000);
+  const stamp = formatIcsLocalDate(now);
+  const uid = `${plan.id.replace(/[^A-Za-z0-9_-]/g, "")}@crashroom.local`;
+  const summary = `看山48小时小事：${plan.minimumAction.text.slice(0, 36)}`;
+  const desc = [
+    `纠结决定：${plan.decision}`,
+    `48小时最小验证（${durationMins}分钟 · ¥0）：${plan.minimumAction.text}`,
+    ...(plan.expectedRecord ? [`留下记录：${plan.expectedRecord}`] : []),
+    ...(plan.fallbackPlan ? [`遇阻收窄：${plan.fallbackPlan}`] : []),
+    `止损底线：${plan.confirmedStopLoss}`,
+    `做完后可回看山记录发现：${publicSiteUrl}`,
+  ].join("\n");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//CrashRoom//Kanshan 48h Action//ZH",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${formatIcsLocalDate(start)}`,
+    `DTEND:${formatIcsLocalDate(end)}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(desc)}`,
+    "BEGIN:VALARM",
+    "TRIGGER:-PT30M",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:准备花${durationMins}分钟做完这件补证小事`,
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].map(foldIcsLine).join("\r\n");
+}
+
+export function downloadCalendarReminder(plan: ActionPlan, now: Date = new Date()) {
+  const ics = buildCalendarIcs(plan, now);
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  triggerBlobDownload(blob, `看山48小时提醒-${plan.createdAt.slice(0, 10)}.ics`);
 }

@@ -61,5 +61,18 @@ describe("摘要到验证机制的直接回归",()=>{
       [startupPost],
     );
     expect(career.map(i=>i.side)).toEqual(["optionA","optionB"]);
+    // Process/friction sentences must outrank outcome/salary flexing sentences when both appear in the same excerpt.
+    const mixedPost={
+      ...evidence("可3个月后，我成功拿到了大厂运营岗的Offer，薪资是我当初考研预期的1.5倍。但当时秋招签offer后同时考研，我的复习时间被彻底切碎，三方违约风险和心态压力很大。"),
+      id:"zhihu:process-first",
+      title:"秋招签offer与考研复盘",
+    };
+    const picked=buildEvidenceInfluences(
+      {...constraints,category:"求职",decision:"纠结全力备考本专业研究生还是签互联网运营岗 offer？"},
+      {optionA:"全力备考本专业研究生",optionB:"签互联网运营岗 offer"},
+      [mixedPost],
+    );
+    expect(picked[0]?.quote).toContain("切碎");
+    expect(picked[0]?.quote).not.toContain("1.5倍");
   });
 });

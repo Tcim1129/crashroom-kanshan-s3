@@ -25,6 +25,23 @@ export function recommendPremise(state:Timeline){
 type Options={optionA:string;optionB:string};
 const words=["黑客松","六级","四级","考研","科研","保研","实习","求职","外包","独立开发","晋升","期末","简历","产品","开发"];
 
+const FRICTION_SIGNAL = /违约|三方|时间|精力|压力|纠结|卡|错题|复习|进度|面试|改.{0,4}简历|门槛|试用期|切碎|权衡|代价|风险|跟不上|落差|取舍|冲突|顾此失彼|条款|加班|熬夜|犹豫|难度/u;
+const OUTCOME_FLEX = /薪资|年薪|月入|逆袭|成功拿到|翻倍|\d+(?:\.\d+)?倍|上岸了|拿到大厂|拿到腾讯|拿到阿里/u;
+function pickBestProcessQuote(candidates: string[]): string | undefined {
+  if (candidates.length <= 1) return candidates[0];
+  let best = candidates[0];
+  let bestScore = -999;
+  for (const s of candidates) {
+    let score = 0;
+    if (FRICTION_SIGNAL.test(s)) score += 5;
+    if (OUTCOME_FLEX.test(s) && !FRICTION_SIGNAL.test(s)) score -= 5;
+    else if (OUTCOME_FLEX.test(s)) score -= 2;
+    if (s.length >= 16 && s.length <= 120) score += 1;
+    if (score > bestScore) { bestScore = score; best = s; }
+  }
+  return best;
+}
+
 /** A quote supports a transferable question, not a claim about the user or an
  * invented official rule. This mapping is frozen before either route begins. */
 export function buildEvidenceInfluences(c:UserConstraints,options:Options,evidence:ZhihuEvidence[]):EvidenceInfluence[]{
@@ -52,8 +69,8 @@ export function buildEvidenceInfluences(c:UserConstraints,options:Options,eviden
         const context=anchor<0?"":item.excerpt.slice(anchor,anchor+240).trimEnd();
         if(/刷题|错题|复盘|真题|数学|专业课/u.test(context))diagnosisQuote=context;
       }
-      const examTradeoffQuote=sentences.find(s=>notLecture(s)&&/我|我的|本人|当年|那年|当时|后来|自己|毕业/u.test(s)&&/考研|读研|研究生|放弃考研|备考|复习|复试|调剂|二战/u.test(s)&&/offer|秋招|工作|签约|毁约|三方|精力|进度|心态|放弃|选择|代价|压力|时间|上岸|落榜/iu.test(s));
-      const jobQuote=sentences.find(s=>notLecture(s)&&/我|我的|本人|于是|入学|刚开始实习|当年|那年|当时|后来|身边|毕业|岁/u.test(s)&&/投递|面试|改.{0,4}简历|岗位|刚开始实习|找工作|offer|签约|签了|毁约|三方|入职|跳槽|国企|创业公司|晋升|降薪|涨薪|试用期|辞职|离职/iu.test(s));
+      const examTradeoffQuote=pickBestProcessQuote(sentences.filter(s=>notLecture(s)&&/我|我的|本人|当年|那年|当时|后来|自己|毕业/u.test(s)&&/考研|读研|研究生|放弃考研|备考|复习|复试|调剂|二战/u.test(s)&&/offer|秋招|工作|签约|毁约|三方|精力|进度|心态|放弃|选择|代价|压力|时间|上岸|落榜/iu.test(s)));
+      const jobQuote=pickBestProcessQuote(sentences.filter(s=>notLecture(s)&&/我|我的|本人|于是|入学|刚开始实习|当年|那年|当时|后来|身边|毕业|岁/u.test(s)&&/投递|面试|改.{0,4}简历|岗位|刚开始实习|找工作|offer|签约|签了|毁约|三方|入职|跳槽|国企|创业公司|晋升|降薪|涨薪|试用期|辞职|离职/iu.test(s)));
       const productFeedbackQuote=sentences.find(s=>/我|项目|产品|网站|论坛|工具/u.test(s)&&/没挣|没赚|没人用|收入|目标用户|流量|需求/u.test(s)&&/做|开发|关闭|少|不|没|有限/u.test(s));
       const rulesQuote=sentences.find(s=>/我.{0,20}(?:没看|遗漏|不符合).{0,15}(?:报名条件|提交要求|资格)|(?:报名条件|提交要求|资格).{0,12}(?:不符合|遗漏|没看)/u.test(s));
       const feedbackQuote=sentences.find(s=>/我.{0,30}(?:没人用|没收到反馈|投递没回复|尾款|验收|客户新增)/u.test(s));
