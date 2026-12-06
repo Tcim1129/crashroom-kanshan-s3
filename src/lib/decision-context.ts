@@ -186,15 +186,15 @@ export function deriveSimulationFacts(context: DecisionContext, history: History
     return facts;
 }
 export function domainDetails(kind: GoalKind,label="") {
-    if(kind==="exam"&&/考研|二战/u.test(label))return {artifact:"目标专业要求与代表题基础差距记录",first:"核对目标专业的公开要求并试做一项代表任务",friction:"跨专业报考条件和考试科目仍待核对，代表任务可能暴露基础差距；不预设所有专业都考同一科目",feedback:"目标专业公开要求与实际基础差距",finish:"围绕已观察的基础差距补练并整理记录，不推断录取结果",cost:"核对要求、试做代表任务和复盘"};
+    if(kind==="exam"&&/考研|二战/u.test(label))return {artifact:"目标专业要求与代表题基础差距记录",first:"核对目标专业的公开要求并试做一项代表任务",friction:"跨专业报考条件和考试科目还没完全对齐，试做一道代表题最容易看出基础差距",feedback:"目标专业公开要求与实际基础差距",finish:"围绕已经暴露的基础差距补练并整理记录",cost:"核对要求、试做代表任务和复盘"};
     const map = {
-        competition: { artifact: "最小可演示原型", first: "搭出一条核心交互", friction: "已有演示在一项边界输入下可能暴露返工；真实资格、材料与提交要求仍未知，不新增赛制条款", feedback: "真实提交材料要求与外部评审反馈", finish: "整理已有产物与说明并提交当前版本", cost: "演示、说明与提交检查" },
+        competition: { artifact: "最小可演示原型", first: "搭出一条核心交互", friction: "演示里遇到边界输入很容易返工，真实提交清单和格式要求也得提前核对", feedback: "真实提交材料要求与外部评审反馈", finish: "整理已有产物与说明并提交当前版本", cost: "演示、说明与提交检查" },
         exam: { artifact: "真题作答与错因记录", first: "限时做真题并批改", friction: "听力或阅读等模块可能比预想耗时，需要用实际作答定位短板", feedback: "真实作答与目标之间的差距", finish: "围绕已记录错因补练并收口", cost: "作答、批改与错因复盘" },
         research: { artifact: "复现实验记录与一页结果", first: "复现一个关键实验并记下指标", friction: "复现指标可能与论文不一致，导师反馈有等待时间，夏令营材料规则仍待核对", feedback: "实验偏差与课题交付要求", finish: "整理实验图表和待向导师确认的问题", cost: "复现实验、整理参数与结果" },
         job: { artifact: "一份目标岗位简历与代表任务记录", first: "对照一个真实岗位核对门槛、修改简历并试做与该岗位匹配的代表任务", friction: "岗位硬门槛或任务追问可能超出准备范围，投递后的回应时间不可控", feedback: "岗位筛选要求与投递反馈", finish: "核查岗位条件后投出当前版本并记录", cost: "核对岗位、修改简历和代表任务试做" },
         freelance: { artifact: "需求边界、交付样例与验收清单", first: "核对客户需求并做一段交付样例", friction: "客户可能提出新增需求，验收标准或尾款节点不清会扩大无偿返工", feedback: "客户书面验收标准与付款节点", finish: "按已确认范围发送交付草稿并记录待确认项", cost: "阅读需求、试做样例与梳理验收" },
         product: { artifact: "一个可操作的产品草稿", first: "做一个最小可用流程", friction: "做出来后仍可能无人使用，需求和分发渠道需要另行检验", feedback: "潜在用户是否遇到这个问题及是否愿意尝试", finish: "固定最小版本并整理需求验证记录", cost: "开发、自测和需求访谈准备" },
-        promotion: { artifact: "工作成果与评审差距清单", first: "对照评审要求整理一个已有工作成果", friction: "评审标准或名额可能改变，完成材料不代表必然晋升", feedback: "书面标准与成果证据是否对齐", finish: "整理成果材料与待确认评审问题", cost: "成果梳理、指标核对与材料准备" },
+        promotion: { artifact: "工作成果与评审差距清单", first: "对照评审要求整理一个已有工作成果", friction: "评审标准和名额可能有变动，先把硬成果对齐书面要求", feedback: "书面标准与成果证据是否对齐", finish: "整理成果材料与待确认评审问题", cost: "成果梳理、指标核对与材料准备" },
         study: { artifact: "一份练习或学习产物", first: "试做一项代表性练习并记录卡点", friction: "练习耗时或基础缺口可能与预想不同，需要按实测调整", feedback: "代表性任务的实际难度", finish: "整理练习记录与下一步问题", cost: "练习与复盘" },
         other: { artifact: "一份可检查的阶段记录", first: "做一项最小试验并记下过程", friction: "执行时可能遇到未确认的门槛或隐性耗时", feedback: "当前方案最依赖的一个现实条件", finish: "整理现有产物与未解问题", cost: "试做、核对与记录" },
     };

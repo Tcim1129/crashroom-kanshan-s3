@@ -82,51 +82,51 @@ export function buildEvidenceInfluences(c:UserConstraints,options:Options,eviden
         if(/^.{0,12}建议/u.test(quote)){
           const self=quote.search(/我(?:们)?|本人/u);if(self>=0)quote=quote.slice(self);
         }
-        lesson="片段提供备考过程或学习操作线索；不把其中建议、分数与方法效果当作本人已验证事实";
-        adaptation="本轮先安排可计时、可批改的小份摸底；后续只对已记录的问题追加练习，不凭空设定通过或提分";
-        userQuestion=`我还缺少「${label.slice(0,35)}」最近一次限时作答与错因记录，当前薄弱环节尚不明确`;
+        lesson="答主分享了摸底查漏的做法，具体分数和进度以你自己测出来的为准";
+        adaptation="先安排一次计时小摸底，后续只补自己卡壳的地方，不盲目估分";
+        userQuestion=`我还缺「${label.slice(0,35)}」最近一次限时作答和错因，还不清楚短板在哪`;
       }else if(isExam&&examTradeoffQuote){
         mechanism="preparation_gap";quote=examTradeoffQuote;
-        lesson="片段记录了当事人在备考与现实选项间的过程经验；不把作者的选择或结果当作你的必然走向";
-        adaptation="把备考进度核对与另一侧的时间或违约边界分开列清；先用一次限时摸底拿到自己的底数，不预设上岸或放弃结果";
-        userQuestion=`我还缺少「${label.slice(0,30)}」当前真实备考进度与两头兼顾时的硬边界核对`;
+        lesson="答主经历过类似的两难，可参考他的权衡角度，具体怎么选还是看你的底数";
+        adaptation="把备考进度摸底和另一边的时间/违约红线分开理清，先拿到自己的底数";
+        userQuestion=`我还没摸清「${label.slice(0,30)}」现在的真实备考进度，以及两头兼顾的底线`;
       }else if(isJob&&jobQuote){
         mechanism="requirements";quote=jobQuote;
         const hasOfferOrSwitch=/offer|签约|毁约|三方|跳槽|国企|创业公司|晋升/iu.test(`${label} ${jobQuote}`);
-        lesson=hasOfferOrSwitch?"片段提供当事人在岗位、offer 或职业变动中的现实考量；不迁移作者行业、录用机会或结果":"只迁移岗位核对和材料试投的方法，不迁移作者行业、录用机会或结果";
-        adaptation=hasOfferOrSwitch?`先核清「${label.slice(0,26)}」的具体条款、岗位门槛、毁约或切换代价，再用现有经历逐项对照；不预设外部回应或后续结果`:`先核对一个真实目标岗位的门槛，再用现有经历修改简历或试做代表任务${/课程|必修课/u.test(`${label} ${c.stopLoss}`)?"，同时检查与课程的时间冲突":""}；不预设投递有回复`;
-        userQuestion=hasOfferOrSwitch?`我还没有核清「${label.slice(0,28)}」的关键条款、真实岗位门槛与切换代价`:`我还没有核清「${label.slice(0,30)}」的一项真实岗位门槛和现有材料差距`;
+        lesson=hasOfferOrSwitch?"答主提到了求职或 offer 里的现实考量，可以拿来对照自己的条款和门槛":"可以参考答主核对岗位和改简历的思路，具体门槛看你要投的岗位";
+        adaptation=hasOfferOrSwitch?`先核清「${label.slice(0,26)}」的具体条款、岗位门槛和切换代价，再用现有经历逐项对照`:`先盯一个真实目标岗位核对门槛，再用现有经历改简历或试做一题${/课程|必修课/u.test(`${label} ${c.stopLoss}`)?"，顺手看下和课程撞不撞时间":""}`;
+        userQuestion=hasOfferOrSwitch?`我还没核清「${label.slice(0,28)}」的关键条款、岗位门槛和切换代价`:`我还没核清「${label.slice(0,30)}」的真实岗位门槛和材料差距`;
       }else if(duration&&isBuild){
-        mechanism="preparation_gap";quote=duration.quote;lesson=`作者准备了${duration.label}，其已有产物与准备期不能直接迁移`;
-        adaptation=`先核对「${label.slice(0,25)}」当前已有产物，再把本轮范围收窄到一条可演示路径；不把作者${duration.label}的成果压缩成用户几小时必得`;
-        userQuestion=`我还没有用一次实际试跑确认「${label.slice(0,30)}」当前产物距离最小交付的差距`;
+        mechanism="preparation_gap";quote=duration.quote;lesson=`对方准备了${duration.label}，前期积累不能直接照搬`;
+        adaptation=`先盘清「${label.slice(0,25)}」手头已经做好的部分，再把这轮范围缩到一条能演示的核心路径`;
+        userQuestion=`我还没实际试跑「${label.slice(0,30)}」，不清楚离最小交付还差多少`;
       }else if(isBuild&&scopeQuote){
-        mechanism="scope";quote=scopeQuote;lesson="作者的原型或范围收缩过程可作参考，其完成速度不能直接套用";
-        adaptation="把初次投入限定为一个可检查的核心路径；下一幕对这份产物做边界复查，尚未构建时不能跳到修复或提交";
-        userQuestion=`我还没用最小试做核清「${label.slice(0,35)}」的核心范围和当前卡点`;
+        mechanism="scope";quote=scopeQuote;lesson="可以参考对方砍功能、保核心的思路，但速度得按自己的来";
+        adaptation="先把第一次投入缩成一条能跑通的核心路径，下一幕再专门查卡点";
+        userQuestion=`我还没动手试做「${label.slice(0,35)}」的核心范围，卡点还不清楚`;
       }else if(isBuild&&productFeedbackQuote){
-        mechanism="feedback";quote=productFeedbackQuote;lesson="作者做出产品与获得用户或收入是不同事实，不能从作品数量推断变现";
-        adaptation="把可操作的小流程与真实需求分开验证；本轮先做最小试作、记录可触达使用者及待验证需求，不把模拟试用写成已有付费用户或收入";
-        userQuestion=`我还没确认「${label.slice(0,28)}」可触达的使用者、真实需求与最小试作成本`;
+        mechanism="feedback";quote=productFeedbackQuote;lesson="做出来和有人愿意用是两回事，早点找真人试比埋头加功能更重要";
+        adaptation="把做小流程和找真实用户分开验证，先做出最小试作再找人试";
+        userQuestion=`我还没确认「${label.slice(0,28)}」能找到谁试用、真实需求和试作成本`;
       }else if(rulesQuote){
-        mechanism="requirements";quote=rulesQuote;lesson="作者明确提到了自己遗漏的资格或提交要求";
-        adaptation="只引出核对真实书面要求的行动，不虚构本次赛事、考试或岗位的具体规定";
-        userQuestion=`我还没核实「${label.slice(0,35)}」与我相关的真实书面硬性要求`;
+        mechanism="requirements";quote=rulesQuote;lesson="答主踩过没看清报名或提交要求的坑";
+        adaptation="动手前先把白纸黑字的资格和提交要求翻一遍";
+        userQuestion=`我还没翻过「${label.slice(0,35)}」的真实书面硬性要求`;
       }else if(feedbackQuote){
-        mechanism="feedback";quote=feedbackQuote;lesson="作者遇到的外部回应或验收问题只是一例，不代表用户必然遇到";
-        adaptation="阶段产物与外部认可分开记录；追加投入前安排一项低成本反馈核对，结果保持未知";
-        userQuestion=`我还缺少「${label.slice(0,35)}」的一条真实外部反馈或验收依据`;
+        mechanism="feedback";quote=feedbackQuote;lesson="外部回应慢或不顺很常见，最好提前留个低成本试探步骤";
+        adaptation="先做个低成本小试探拿外部反馈，别一下子把筹码全压进去";
+        userQuestion=`我还缺「${label.slice(0,35)}」的一条真实外部反馈或验收依据`;
       }else if(pressureQuote){
-        mechanism="time_pressure";quote=pressureQuote;lesson="作者自述存在赶工压力，不能把其违反底线的投入方式迁移过来";
-        adaptation="将任务拆到本幕时段和每日上限内，暂停也按固定日历推进，不用通宵弥补差额";
-        userQuestion=`我还没实际测过「${label.slice(0,35)}」最小步骤的耗时，是否会挤压底线尚不明确`;
+        mechanism="time_pressure";quote=pressureQuote;lesson="答主后期赶工压力很大，提前拆小步骤能避免踩你的熬夜底线";
+        adaptation="把任务拆到每天上限里，宁可少做一块也别靠通宵硬补";
+        userQuestion=`我还没实测过「${label.slice(0,35)}」最小一步要花多久，会不会挤爆底线`;
       }else if(comfortableQuote){
-        mechanism="capacity_baseline";quote=comfortableQuote;lesson="作者是在时间或资源充裕的条件下顺利推进，不能反写成赶工或失败";
-        adaptation="先核对自己的资源与最小任务是否匹配；保留作者的顺利经历，不向其添加没有发生的风险";
-        userQuestion=`我尚未确认「${label.slice(0,32)}」是否也具备作者所说的充裕准备条件`;
+        mechanism="capacity_baseline";quote=comfortableQuote;lesson="答主是在时间资源比较宽裕的前提下顺下来的，得对照下你自己的条件";
+        adaptation="先核对你的时间和资源能不能撑起这一步，再决定步子迈多大";
+        userQuestion=`我还没确认「${label.slice(0,32)}」有没有答主那么宽裕的充裕准备条件`;
       }else continue;
       const caveats=[...(item.conditionMatch?.diffConditions??[]),...(item.conditionMatch?.missingInfo.slice(0,2)??[])];
-      result.push({id:`influence-${side}-${result.length+1}`,evidenceId:item.id,side,mechanism,quote:quote.slice(0,240),lesson,adaptation,userQuestion,conditionCaveat:(caveats.join("；")||"原帖未覆盖用户当前的全部条件；只迁移验证方法，不迁移结果").slice(0,220)});
+      result.push({id:`influence-${side}-${result.length+1}`,evidenceId:item.id,side,mechanism,quote:quote.slice(0,240),lesson,adaptation,userQuestion,conditionCaveat:(caveats.join("；")||"原帖条件和你不完全一样，主要参考思路").slice(0,220)});
       usedEvidenceIds.add(item.id);
       break;
     }

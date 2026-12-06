@@ -134,34 +134,34 @@ export function makeActionPlan(
   const influence=state.decisionContext?.evidenceInfluences?.find(i=>i.evidenceId===targetPremise?.evidenceId&&i.userQuestion===targetPremise?.statement);
   const diagnosticTarget=influence?.mechanism==="diagnosis"||/限时作答|薄弱环节|错因/u.test(targetPremise?.statement??"");
   const artifactTarget=["scope","preparation_gap"].includes(influence?.mechanism??"")||/最小试做|最小交付|现有产物/u.test(targetPremise?.statement??"");
-  const specificAction=diagnosticTarget?`在未来48小时内，用不超过 ${timeMinutes} 分钟限时做一小段已有真题并对答案，记下实际用时和最卡的一处错因；这不是整套模考，也不据此推断分数，零预算。`:artifactTarget?`在未来48小时内，用不超过 ${timeMinutes} 分钟试跑当前项目的一条最小核心路径；没有现成产物就只做一个局部步骤，记录首个卡点、实际用时及尚缺材料，零预算，不宣称已可提交。`:undefined;
-  const defaultMinimumAction = specificAction ? `${targetPremise?.userStatus==="applies"?"你已自述符合这项前提，接下来补一条现实记录：":""}${specificAction}` : targetPremise
+  const specificAction=diagnosticTarget?`在未来 48 小时内，花不超过 ${timeMinutes} 分钟限时做一小段真题并对答案，记下实际用时和最卡的一处错因（零预算）。`:artifactTarget?`在未来 48 小时内，花不超过 ${timeMinutes} 分钟试跑项目的一条最小核心路径；如果还没起头就先做最关键的一小步，记下首个卡点、用时和还缺什么（零预算）。`:undefined;
+  const defaultMinimumAction = specificAction ? `${targetPremise?.userStatus==="applies"?"你选过这条符合你的现状，先顺手留一条实测记录：":""}${specificAction}` : targetPremise
     ? targetPremise.userStatus === "applies"
-      ? `你已自述符合「${clipText(targetPremise.statement, 48)}」，用不超过 ${timeMinutes} 分钟零预算补一条书面规则或实测记录留证，不提前扩大投入。`
-      : `针对「${clipText(targetPremise.statement, 48)}」，用不超过 ${timeMinutes} 分钟零预算做一次最小核对：查清书面规则或实测第一个关键步骤，不提前扩大投入。`
+      ? `围绕「${clipText(targetPremise.statement, 48)}」，花不超过 ${timeMinutes} 分钟零预算补一条实测或官方依据，摸清再加码。`
+      : `针对「${clipText(targetPremise.statement, 48)}」，花不超过 ${timeMinutes} 分钟零预算做一次小核对：查清官方要求或先试跑第一步。`
     : defaultActionByCategory[state.userConstraints.category];
 
-  const defaultExpectedRecord = specificAction?diagnosticTarget?"保留一份计时小练习与错因记录，注明样本范围；把基础是否足够标为可行、不可行或仍不清楚。":"保留一段试跑记录：哪一步可复现、首个卡点是什么、实际用了多久、最小交付还差什么；没有产物就如实记为尚未形成。":targetPremise
-    ? "写下 1 条可观察记录：查到的书面规则/实测卡点是什么，并把这项前提标为「可行 / 不可行 / 仍不清楚」。"
-    : "写下 1 条可观察记录：最卡的一处现实阻力是什么，不以主观感觉代替证据。";
+  const defaultExpectedRecord = specificAction?diagnosticTarget?"留下一份计时小练习和错因记录，标出这件事目前是可行、太吃力还是还不确定。":"记下哪一步跑通了、卡在什么地方、实际花了多久、离能交还差什么。":targetPremise
+    ? "记下查到的真实门槛或试做卡点，给这条前提标个结论：可行 / 不可行 / 仍不清楚。"
+    : "记下亲手试完后最卡的一处现实阻力。";
 
   const defaultFallbackPlan = `若 ${timeMinutes} 分钟内拿不到明确信息或触发卡点，立即收窄范围或暂缓加码，守住底线：${clipText(state.userConstraints.stopLoss, 60)}`;
 
   const genuinePrereqs = unknownPremises.length > 0
     ? unknownPremises.map((p) => p.statement)
     : appliedPremises.length > 0
-      ? appliedPremises.map((p) => `${p.statement}（你已自述符合，现实仍建议留存书面或实测记录）`)
+      ? appliedPremises.map((p) => `${p.statement}（你选过符合，推进前顺手留条依据）`)
       : allNotApplicable
-        ? ["本轮预设前提均被你标为「不适用」；扩大投入前建议自行写下 1 条最影响当前决定的待核对现实条件。"]
+        ? ["本轮预设前提你都标了「不适用」，扩大投入前建议自己补写 1 条最关键的待核对条件。"]
         : [...new Set(ledger.entries.map((e) => e.question))];
 
   const fallbackPrereqs = genuinePrereqs.slice(0, 3);
   if (fallbackPrereqs.length === 0) {
-    fallbackPrereqs.push("结合你的止损底线，在扩大投入前先补齐一条可观察的现实证据。");
+    fallbackPrereqs.push("结合你的止损底线，扩大投入前先补齐一条亲手验证过的依据。");
   }
 
   const fallbackWarning = dossier.fallbackSqueezed
-    ? "模拟路线中缓冲曾跌入 25% 以下警戒区；现实推进前请重新确认止损底线，先做小验证再扩大投入。"
+    ? "这条路线里余量一度压到 25% 以下的警戒区，现实推进前记得守住底线，先小步验证再加码。"
     : undefined;
 
   const comparison = [state.runs.A, state.runs.B]
@@ -169,8 +169,8 @@ export function makeActionPlan(
     .map((run) => ({ runId: run!.id, tradeoff: run!.ending!.tradeoff, resources: run!.resources }));
 
   const defaultClosing = comparison.length > 1
-    ? `看山把两条模拟路线的代价差异放在这里。模拟消耗不等于现实支出，先用这 ${timeMinutes} 分钟补齐关键证据，决定属于你。`
-    : `看山把本轮单线推演的代价放在这里。模拟消耗不等于现实支出，先用这 ${timeMinutes} 分钟补齐关键证据，决定属于你。`;
+    ? `首演和改选版的得失都在这了。先花 ${timeMinutes} 分钟把最关键的一件事验证清楚，最后怎么选你说了算。`
+    : `这轮彩排的得失都在这了。先花 ${timeMinutes} 分钟把最关键的一件事验证清楚，最后怎么选你说了算。`;
 
   return planSchema.parse({
     id: `plan-${state.id}-${state.revision}${targetPremise ? `-${targetPremise.id}` : ""}`,

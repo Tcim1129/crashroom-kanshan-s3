@@ -134,18 +134,18 @@ export function narrativeExample(isAct: boolean): GeneratedNarrative;
 export function narrativeExample(isAct: boolean): GeneratedNarrative {
   const base = {
     scene: SIMULATION_PREFIX + (isAct
-      ? "桌上的两份草稿都停在开头，光标还在空白处闪动。你把眼前的卡点圈出来，先核对已有材料，能够独立完成的部分留在清单上，尚未得到的回应暂时空着。窗边的光慢慢暗下去，刚划出的可用时段只能先容纳一个小步骤：继续整理第一份草稿，或把另一条路线的门槛查清。两边都还没有足够证据，选择会先改变你手里留下的记录。"
-      : "桌上留下两份不同进度的记录，划掉的步骤能看见，空白处也没有被填成好消息。前面三次取舍带来了局部推进，同时把另一侧的准备留在后面。观察停在这里，外部回应仍未得到确认。现有记录只够帮助你判断下一步从哪里开始。"),
-    tension: "推进一边会挤压另一边的准备，停下也会错过窗口。",
+      ? "桌上的两份草稿都停在开头，光标还在空白处一闪一闪。你把手头最卡的那一处圈出来，先翻了一遍已有材料，能自己先核清的写在纸上，等别人回信的部分暂时空着。天色慢慢暗下来，今晚腾出来的这小块时间只够先啃动一边：接着往下顺第一份草稿，还是先把另一条路的真实门槛摸透？两边都还差一口气，这一步会决定你明天手里先攥着哪份底牌。"
+      : "桌面上留着一深一浅两份笔记，划掉的弯路看得清清楚楚，没回音的那栏也老老实实空着。三幕走下来，你亲手换回了一边看得见的进展，也实打实让另一边原地等了几天。彩排就停在这里，外面的结果还得等现实给答复，不过现在你至少知道第一步该从哪下手了。"),
+    tension: "先啃这一边，另一边就得先晾着；干等着不动，时间照样溜走。",
     evidenceIds: [], usedInfluenceIds: [], kanshanLine: "先看清这一步的代价，再决定往哪走。",
   };
   if (!isAct) return narrativeOutputSchema(false, "contract").parse(base);
   return narrativeOutputSchema(true, "contract").parse({ ...base,
-    eventTitle: "两份草稿之间的第一处卡点", discoveredSignal: "已有材料尚不足以确认哪条路更可行。",
+    eventTitle: "桌上的第一处卡点", discoveredSignal: "两边都还缺关键底数，得先动手摸清一边。",
     dynamicChoices: [
-      { id: "focus", targetSide: "optionA", label: "拆出第一条路线的最小步骤", timeHours: 0.25, budgetCny: 0, costReason: "只整理已有材料，不产生额外支出。", opportunityCost: "另一条路线暂时没有新增准备。", preparation: "留下一份最小步骤记录", actionSpec: { operation: "work", scope: "sample" } },
-      { id: "pause", targetSide: "hold", label: "暂停推进保留现有余量", timeHours: 0, budgetCny: 0, costReason: "暂停这一步，不消耗时间或预算。", opportunityCost: "当前推进机会暂时没有利用。", preparation: "保留当前待确认事项记录", actionSpec: { operation: "pause", scope: "sample" } },
-      { id: "focus_b", targetSide: "optionB", label: "核对第二条路线的起步条件", timeHours: 0.25, budgetCny: 0, costReason: "这段时间用来把一条条件和手头材料对上。", opportunityCost: "第一条路线的试做要往后排。", preparation: "记下一项待补的条件", actionSpec: { operation: "verify", scope: "sample" } },
+      { id: "focus", targetSide: "optionA", label: "先拆出第一条路的最小步骤", timeHours: 0.25, budgetCny: 0, costReason: "拿手头材料快速理清，不用额外花钱。", opportunityCost: "另一条路暂时没顾上推进。", preparation: "理出一份最小步骤清单", actionSpec: { operation: "work", scope: "sample" } },
+      { id: "pause", targetSide: "hold", label: "先按兵不动，保住手头余量", timeHours: 0, budgetCny: 0, costReason: "这步先停一停，不花时间也不花钱。", opportunityCost: "这段窗口暂时没往前推。", preparation: "记下待确认的事，保住精力", actionSpec: { operation: "pause", scope: "sample" } },
+      { id: "focus_b", targetSide: "optionB", label: "先摸清第二条路的起步门槛", timeHours: 0.25, budgetCny: 0, costReason: "花一小会儿把硬条件和手头情况对上。", opportunityCost: "第一条路的试做要往后挪。", preparation: "记下还缺的硬条件", actionSpec: { operation: "verify", scope: "sample" } },
     ],
   });
 }

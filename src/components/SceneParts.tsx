@@ -36,6 +36,11 @@ export type KanshanMood = "opening" | "loading" | "runA" | "rewind" | "lowResour
 
 export const timeLabel = (value: number, dailyHours?: number) => formatDuration(value, dailyHours);
 
+/** Strip internal model-contract simulation prefix for natural display without mutating stored data. */
+export function cleanStoryProse(text: string): string {
+  return text.replace(/^（模拟情景）\s*/u, "");
+}
+
 export function KanshanResponse({ run, line }: { run: Run; line?: string }) {
   const concern = run.history.at(-1)?.kanshanReply;
   if (!concern) return null;
@@ -294,15 +299,15 @@ export function CompactResourceBar({ state }: { state: Timeline }) {
   const beyondWindow=windowCapacity!==undefined&&original.timeHours>windowCapacity?original.timeHours-windowCapacity:0;
 
   return (
-    <div className={`compact-resources ${squeezed ? "squeezed" : ""}`} aria-label="当前模拟剩余资源">
+    <div className={`compact-resources ${squeezed ? "squeezed" : ""} ${original.budgetCny > 0 ? "" : "no-budget"}`} aria-label="当前模拟剩余资源">
       <div className="cr-item">
         <span className="cr-label">
           本轮剩余可用时间
         </span>
         <strong>{formatDuration(run.resources.timeHours, original.dailyHours)}</strong>
         {run.current && inWindow<run.resources.timeHours && <small>
-          {windowDays ? `本轮只演前 ${windowDays} 天` : "本轮只演一段时间"}{original.dailyHours ? `，按每天 ${original.dailyHours} 小时` : ""}，这一幕最多安排 {formatDuration(inWindow)}。
-          {beyondWindow>0 ? `你填的 ${original.timeHours} 小时里，约 ${beyondWindow} 小时属于更后面的日子，留在账本里，不算浪费，也不会自动完成。` : "没排满的时间留在账本里，不会自动完成。"}
+          {windowDays ? `本轮先看前 ${windowDays} 天` : "本轮先看眼前这一段"}{original.dailyHours ? `（每天 ${original.dailyHours} 小时）` : ""}，这一幕最多安排 {formatDuration(inWindow)}
+          {beyondWindow>0 ? `；其余约 ${beyondWindow} 小时留到后面再用。` : "。"}
         </small>}
         <div className={`cr-bar ${timePct <= 25 ? "warn" : ""}`}>
           <i style={{ width: `${timePct}%` }} />
@@ -461,7 +466,7 @@ export function PremiseReviewStage({
         <div className="zhihu-audit-section" aria-label="知乎经历条件对照">
           <div className="zas-head">
             <strong>知乎经历与你的条件对照（共 {state.zhihuEvidence.length} 条）</strong>
-            <span>原文来自知乎公开摘要 · 条件拆解为规则比对，不把答主没说过的条件挂在答主名下</span>
+            <span>摘自知乎公开回答，帮你把过来人的情况和自己对一对</span>
           </div>
           <div className="zhihu-audit-list">
             {orderedSources.map((src) => {
@@ -484,10 +489,10 @@ export function PremiseReviewStage({
                   </div>
 
                   {cm && <div className="source-brief">
-                    <p><b>条件差异：</b>{cm.diffConditions.length?cm.diffConditions.slice(0,2).join("；"):"摘要未发现明确冲突，未说明的条件仍未知"}</p>
-                    <p><b>{bridge?"用于本轮的原帖片段：":"原帖片段："}</b>“{bridge?.quote??cm.referenceQuote}”</p>
-                    {cm.missingInfo[0]&&<p><b>仍不清楚：</b>{cm.missingInfo[0]}</p>}
-                    <p><b>用于本轮：</b>{state.decisionContext?.evidenceInfluences?.find(i=>i.evidenceId===src.id)?.adaptation??"仅作独立参考；未找到可忠实转化的片段，不据此生成用户前提或剧情规则。"}</p>
+                    <p><b>条件差异：</b>{cm.diffConditions.length?cm.diffConditions.slice(0,2).join("；"):"摘要里没看到明显冲突，具体细节仍以你实际情况为准"}</p>
+                    <p><b>{bridge?"本轮参考片段：":"原帖片段："}</b>“{bridge?.quote??cm.referenceQuote}”</p>
+                    {cm.missingInfo[0]&&<p><b>原帖没提：</b>{cm.missingInfo[0]}</p>}
+                    {bridge && <p><b>如何带入彩排：</b>{bridge.adaptation}</p>}
                   </div>}
                   <details className="source-full-audit"><summary>展开完整条件比对与自述依据</summary>
                   {cm ? (
@@ -547,7 +552,7 @@ export function PremiseReviewStage({
               </div>
 
               <h3>{p.statement}</h3>
-              <p className="pc-relevance">关联判断：{p.relevance}</p>
+              <p className="pc-relevance">为什么先看这条：{p.relevance}</p>
 
               {src && p.excerptQuote && (
                 <details className="pc-evidence">
@@ -613,7 +618,7 @@ export function PremiseReviewStage({
         </button>
         {busy && <PendingProgress kind="confirm" inline onCancel={onCancel} />}
         <small>
-          提示：选「我确实这样 / 不是我情况」只代表你的自述，不等于现实已核实；标为「还没摸清」的项会进入最后的 48 小时补证清单。
+          标为「还没摸清」的项会进入最后的 48 小时补证清单，方便你回现实先核实。
         </small>
       </div>
     </section>
@@ -748,16 +753,16 @@ export function StoryGrounding({state}:{state:Timeline}){
       <small>{influences.length?`关联 ${influences.length} 条知乎线索 · 点击展开核对`:"纯用户条件模拟 · 点击查看共用设定"}</small>
     </summary>
     <div className="sgc-body">
-      <p className="sgc-method"><b>本幕验证方法：</b>{influences.length?influences.map(i=>i.adaptation).join("；"):"依据用户条件做小步验证；没有合适片段时，不挂靠知乎来源。"}</p>
+      <p className="sgc-method"><b>本幕参考思路：</b>{influences.length?influences.map(i=>i.adaptation).join("；"):"按你填的条件和底线做小步试水。"}</p>
       {influences.map(i=>{const source=state.zhihuEvidence.find(s=>s.id===i.evidenceId);const choice=run.current?.choices.find(c=>c.targetSide===i.side);return <article key={i.id}>
-        <strong>知乎自述参考 · {source?.author}</strong><blockquote>“{i.quote}”</blockquote>
-        <p>条件限制：{i.conditionCaveat}</p><p>本轮模拟改编：{i.adaptation}</p>
+        <strong>知乎答主参考 · {source?.author}</strong><blockquote>“{i.quote}”</blockquote>
+        <p>与你的差异：{i.conditionCaveat}</p><p>带入本轮：{i.adaptation}</p>
         {choice&&<p>对应本幕动作：{choice.label}</p>}
-        <p>用户现实仍待核对：{i.userQuestion}</p>
+        <p>回现实要核对：{i.userQuestion}</p>
       </article>;})}
-      <strong>两条路线共用的模拟设定</strong>
-      <ul>{(context?.sharedEvents??[]).map(e=><li key={e.id}>{e.text}（AI模拟设定，非知乎原帖事实）</li>)}</ul>
-      <p className="sgc-disclaimer">未核实的真实赛制、考试规则和外部结果保持未知。具体观察只属于本路线模拟，不表示已在现实发生。</p>
+      <strong>两条路线共用的情景假设</strong>
+      <ul>{(context?.sharedEvents??[]).map(e=><li key={e.id}>{e.text}</li>)}</ul>
+      <p className="sgc-disclaimer">以上为便于对照设置的共用情景，外部真实规则与结果仍待你在现实中确认。</p>
     </div>
   </details>;
 }
@@ -1019,7 +1024,7 @@ export function DualTrackShowcase({
             <h3>{run.ending ? run.ending.title : `停在第 ${run.history.length} 幕（未走完）`}</h3>
             {run.ending && <KanshanResponse run={run} line={presentedNarrative(state, run).kanshanReplyLine} />}
             {run.ending && presentedNarrative(state,run).notice && <p className="honest-fallback-note">{presentedNarrative(state,run).notice}</p>}
-            {run.ending && presentedNarrative(state,run).kind === "model" && <details open><summary>本路线的 AI 情景复盘（可收起）</summary><p className="versus-story">{presentedNarrative(state,run).scene}</p></details>}
+            {run.ending && presentedNarrative(state,run).kind === "model" && <details open><summary>本路线的 AI 情景复盘（可收起）</summary><p className="versus-story">{cleanStoryProse(presentedNarrative(state,run).scene)}</p></details>}
             {run.ending?.gainsSummary || run.ending?.lossesSummary ? (
               <div className="versus-gls">
                 {run.ending.gainsSummary && (
@@ -1070,8 +1075,7 @@ export function DualTrackShowcase({
             </div>
 
             <div className="versus-foot">
-              <span>现实待确认前提：{dossier.uncheckedCount} 项</span>
-              <span>模拟安排核对：{dossier.checkedCount} 次</span>
+              <span>还有 {dossier.uncheckedCount} 件事待回现实确认</span>
             </div>
           </article>
         ))}
@@ -1080,8 +1084,8 @@ export function DualTrackShowcase({
       {/* Synchronized Act-by-Act Horizontal Diff Matrix */}
       <div className="sync-diff-section" aria-label="逐幕同步对照">
         <div className="sync-diff-header">
-          <strong>逐幕改选清单（模拟估算）</strong>
-          <span>节约余量也可能意味着少做或错失窗口；多投入也不自动代表坏选择</span>
+          <strong>逐幕改选清单</strong>
+          <span>两边各有取舍，省下时间也可能错过窗口</span>
         </div>
         <div className="sync-diff-rows">
           {Array.from({ length: rowCount }, (_, idx) => {
@@ -1203,14 +1207,14 @@ export function SingleEndingStats({ state, run }: { state: Timeline; run: Run })
         <span className="stat-pill">现实待确认前提 {dossier.uncheckedCount} 项</span>
       </div>
       <details className="ledger-compact">
-        <summary>展开本路线 3 步记录（模拟消耗不等于现实支出）</summary>
+        <summary>展开本路线 3 步记录</summary>
         <ul>
           {run.history.map((rec, i) => {
             const entry = ledger.entries[i];
             return (
               <li key={i}>
                 <strong>第 {i + 1} 幕 · {rec.choice.text}</strong>
-                <span>{entry?.status === "checked_in_sim" ? "模拟安排核对（现实仍未知）" : "未安排核对"}</span>
+                <span>{entry?.status === "checked_in_sim" ? "已做核对尝试" : "待回现实核对"}</span>
               </li>
             );
           })}
@@ -1330,9 +1334,9 @@ export function PlanCard({
       "",
       `确认保留的止损底线：${plan.confirmedStopLoss}`,
       "",
-      plan.comparison.length > 1 ? "本预案参考了 A/B 双轨模拟差异。" : "本预案基于单线模拟生成（未进行双轨读档）。",
+      plan.comparison.length > 1 ? "本预案参考了首演与改选版双轨差异。" : "本预案基于单线彩排生成。",
       plan.closing,
-      "模拟情景，非真实因果预测；模拟消耗不等于现实支出。",
+      "模拟情景，非真实因果预测。",
     ];
     void copyText(lines.join("\n"), "full");
   }
@@ -1423,7 +1427,7 @@ export function PlanCard({
           </p>
         )}
         <span className="plan-meta">
-          最多 {plan.minimumAction.timeMinutes} 分钟 · 0 预算 · 模拟消耗不等于现实支出
+          最多 {plan.minimumAction.timeMinutes} 分钟 · 0 预算
         </span>
       </div>
 
@@ -1440,7 +1444,7 @@ export function PlanCard({
           <span className="plan-label">确认保留的止损底线</span>
           <p>{plan.confirmedStopLoss}</p>
           <span className="plan-scope-note">
-            参考范围：{plan.comparison.length > 1 ? "A/B 双轨模拟差异" : "单线推演（未进行双轨读档）"}
+            参考范围：{plan.comparison.length > 1 ? "首演与改选版双轨差异" : "单线彩排"}
           </span>
         </div>
       </div>
@@ -1501,7 +1505,7 @@ export function PlanCard({
                     onReview(review?.status ?? "done", trimmedNote || undefined);
                   }
                 }}
-                placeholder="记下你的实际发现：比如“刚问了 HR 毁约金 5000”或“真题听力超时”…"
+                placeholder="记下实测发现，如“听力超时”或“问清门槛”…"
               />
               {canSaveNote && (
                 <button

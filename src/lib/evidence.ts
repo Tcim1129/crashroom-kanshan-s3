@@ -170,14 +170,14 @@ export function auditSingleSource(
       .map(side=>({side,goal:context.options[side],window:context.options[side].deadlineDays??constraints.horizonDays}))
       .filter((entry):entry is {side:"optionA"|"optionB";goal:typeof context.options.optionA;window:number}=>Boolean(entry.window&&duration.minDays>entry.window));
     if(exceeded.length===2&&exceeded[0].window===exceeded[1].window){
-      diffConditions.push(`作者自述准备${duration.label}；你本轮设定仅有${exceeded[0].window}天，不能直接照搬其准备条件`);
+      diffConditions.push(`对方准备${duration.label}，你这边只有${exceeded[0].window}天，节奏不能硬套`);
     }else{
       for(const entry of exceeded){
-        diffConditions.push(`作者自述准备${duration.label}；你这一侧「${entry.goal.label.slice(0,22)}」仅有${entry.window}天，不能直接照搬其准备条件`);
+        diffConditions.push(`对方准备${duration.label}，你「${entry.goal.label.slice(0,22)}」这边只有${entry.window}天，节奏不能硬套`);
       }
     }
     if(sides.some(side=>!(context.options[side].deadlineDays??constraints.horizonDays))){
-      missingInfo.push(`作者自述准备${duration.label}；你给的是${constraints.timeHours}小时总投入，准备跨度未说明，不能认定相同`);
+      missingInfo.push(`对方准备了${duration.label}，你这边的总周期还没设具体天数`);
     }
   }
   if (authorLongTerm && !author.durations.length && (constraints.horizonDays ?? 30) <= 30 && constraints.timeHours <= 48) {
@@ -240,8 +240,8 @@ export function auditSingleSource(
 
   const referenceTakeaway =
     diffConditions.length > 0
-      ? `可对照原片段中的实际过程，但务必扣掉差异条件（${diffConditions[0]}），不要直接照搬结论。`
-      : `这只是局部经历参考；未交代的条件仍未知，请核对它是否支持你当前要验证的具体前提。`;
+      ? `参考答主踩过的坑就行，记得扣掉你们不一样的条件（${diffConditions[0]}）。`
+      : `可当个旁观参考，原帖没写到的细节还是以你自己核实为准。`;
 
   const score =
     totalDomainHits * 4 +

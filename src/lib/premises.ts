@@ -127,8 +127,8 @@ export function buildRiskPremises(
     if(premises.length>=3)break;
     if(influences.some(i=>i.side===side))continue;
     const isExam=/六级|四级|考研|研究生|读研|考硕|考公|考编|考试|备考|期末/u.test(label);
-    premises.push({id:`prem-${premises.length+1}`,statement:isExam?`我还缺少「${clip(label,32)}」的限时作答与错因记录，当前薄弱环节尚不明确`:`我还没用最小试做核清「${clip(label,32)}」现有产物与最小交付的差距`,origin:"rule_baseline",relevance:"这是待用户核对的通用问题，没有匹配的来源片段时不挂靠知乎答主。",userStatus:"unknown"});
+    premises.push({id:`prem-${premises.length+1}`,statement:isExam?`我还没摸清「${clip(label,32)}」现在卡表做题的真实水平和薄弱点`:`我还没动手试跑「${clip(label,32)}」的最小一步，不清楚离能交付还差多少`,origin:"rule_baseline",relevance:"开演前建议先摸清这项，方便推演更贴近你的实际情况。",userStatus:"unknown"});
   }
-  if(premises.length<3)premises.push({id:`prem-${premises.length+1}`,statement:`我还没把两边的实际任务按每天可投入时段排过，是否能守住底线（${clip(constraints.stopLoss,40)}）尚不明确`,origin:"rule_baseline",relevance:"先对最小任务测耗时，再比较留给另一侧的窗口，不把模拟预留当作现实核实。",userStatus:"unknown"});
+  if(premises.length<3)premises.push({id:`prem-${premises.length+1}`,statement:`我还没把两边的任务按每天能腾出的时间排一遍，不确定会不会撞上底线（${clip(constraints.stopLoss,36)}）`,origin:"rule_baseline",relevance:"先算清最小一步大概要多久，再看会不会挤爆另一边的窗口。",userStatus:"unknown"});
   return premises;
 }

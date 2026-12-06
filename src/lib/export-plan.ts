@@ -142,7 +142,7 @@ export async function renderPlanPng(plan: ActionPlan): Promise<RenderedPlanImage
     y += 6;
     drawText(`做不到时：${plan.fallbackPlan}`, 22, "#475569", 34, "400", left + 16, width - 32);
   }
-  drawText(`最多预留 ${plan.minimumAction.timeMinutes} 分钟 · 0 预算（模拟消耗不等于现实支出）`, 21, "#0066ff", 34, "600", left + 16, width - 32);
+  drawText(`最多预留 ${plan.minimumAction.timeMinutes} 分钟 · 0 预算`, 21, "#0066ff", 34, "600", left + 16, width - 32);
   y += 34;
 
   if (plan.comparison.length > 0) {

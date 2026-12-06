@@ -22,6 +22,7 @@ import {
 import { useCrashRoom } from "./useCrashRoom";
 import { Icon } from "./Icons";
 import {
+  cleanStoryProse,
   CompactResourceBar,
   ConditionsInspectorModal,
   DualTrackMiniRail,
@@ -1436,11 +1437,11 @@ export default function CrashRoom() {
               {pendingOverwriteReload && (
                 <div className="overwrite-confirm-banner" role="alert">
                   <span>
-                    从第 {pendingOverwriteReload.fromAct} 幕重新改选会替换当前的改选路线 B（首次路线 A 完整保留），确认继续吗？
+                    从第 {pendingOverwriteReload.fromAct} 幕重新改选会替换当前的改选版（首演完整保留），确认继续吗？
                   </span>
                   <div className="ocb-actions">
                     <button type="button" className="button-mini-primary" onClick={confirmOverwriteReload}>
-                      确认替换 B 线
+                      确认替换改选版
                     </button>
                     <button type="button" className="text-button" onClick={() => setPendingOverwriteReload(null)}>
                       先不改
@@ -1500,14 +1501,15 @@ export default function CrashRoom() {
               {prevRecord && frame && (
                 <div className="step-feedback-strip" aria-label="上一步反馈">
                   <span>
-                    <strong>第 {prevRecord.frame.act} 幕反馈：</strong>
-                    模拟预留{" "}
+                    <strong>上一幕：</strong>
+                    花{" "}
                     {formatCompactCost(
                       prevRecord.resourceDelta.timeHours,
                       prevRecord.resourceDelta.budgetCny,
                       state.userConstraints.dailyHours,
                     )}{" "}
-                    → {prevRecord.resourceDelta.preparation} → 现实仍有 <b>{realityUnknownCount}</b> 项前提待确认
+                    → {prevRecord.resourceDelta.preparation}
+                    {realityUnknownCount > 0 ? <> · 还剩 <b>{realityUnknownCount}</b> 件事待回现实确认</> : null}
                   </span>
                 </div>
               )}
@@ -1520,7 +1522,7 @@ export default function CrashRoom() {
                   <div className="scene-topline">
                     <div className="scene-topline-left">
                       <span className={`act-badge ${state.activeRunId === "B" ? "rewind" : ""}`}>
-                        {state.activeRunId === "B" ? "改选 B · " : ""}第 {frame.act} / 3 幕
+                        {state.activeRunId === "B" ? "改选版 · " : ""}第 {frame.act} / 3 幕
                       </span>
                       <span className="milestone-chip">
                         {frame.eventTime || actCalendarMilestone(state.userConstraints, frame.act)}
@@ -1580,7 +1582,7 @@ export default function CrashRoom() {
                     </p>
                   )}
                   {run && <KanshanResponse run={run} line={activeAdaptation.kanshanReplyLine} />}
-                  <p className="scene-prose">{activeAdaptation.scene}</p>
+                  <p className="scene-prose">{cleanStoryProse(activeAdaptation.scene)}</p>
                   <p className="scene-tension-line">{activeAdaptation.tension}</p>
 
                   {busy && (
@@ -1783,7 +1785,7 @@ export default function CrashRoom() {
                   <p className="observation-clock">{ending.observationTime}</p>
                   {ending.outlook && <p className="ending-outlook">{ending.outlook}</p>}
                   {activeAdaptation.kind === "model" && (
-                    <p className="scene-prose">{activeAdaptation.scene}</p>
+                    <p className="scene-prose">{cleanStoryProse(activeAdaptation.scene)}</p>
                   )}
                   {ending.gainsSummary || ending.lossesSummary ? (
                     <div className="ending-gls-grid" aria-label="本路线得失与未知">
@@ -1808,7 +1810,7 @@ export default function CrashRoom() {
                     </div>
                   ) : (
                     <>
-                      <p className="scene-prose">{activeAdaptation.scene}</p>
+                      <p className="scene-prose">{cleanStoryProse(activeAdaptation.scene)}</p>
                       <p className="scene-tension-line">{ending.tradeoff}</p>
                     </>
                   )}
@@ -1923,7 +1925,7 @@ export default function CrashRoom() {
 
       <footer className="site-footer">
         <span>看山坏结局馆 · 知乎黑客松 S3</span>
-        <span>模拟情景，非真实因果预测与医疗建议 · 模拟消耗不等于现实支出</span>
+        <span>本页为决策情景彩排，仅供理清思路，不替代专业建议</span>
       </footer>
 
       {inspectorOpen && state && (
