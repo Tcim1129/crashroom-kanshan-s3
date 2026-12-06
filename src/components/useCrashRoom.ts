@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   envelopeSchema,
+  intakeResultSchema,
   planSchema,
   type ActionInput,
   type ActionPlan,
   type Envelope,
   type PremiseDeclaration,
 } from "@/lib/contracts";
+import type { IntakeAnalysisResult } from "@/lib/intake";
 import { searchResultSchema, type SearchResult, type UserConstraints } from "@/lib/schemas";
 import { acceptResponse, beginRequest } from "@/lib/timeline";
 import { assessSafety } from "@/lib/safety";
@@ -166,6 +168,59 @@ export function useCrashRoom() {
     }
   }
 
+  async function analyzeIntake(
+    decision: string,
+    category?: UserConstraints["category"],
+    today?: string,
+  ): Promise<IntakeAnalysisResult | null> {
+    const assessed = assessSafety(decision);
+    if (assessed.blocked) {
+      abort.current?.abort();
+      client.current = { ...client.current, pendingRequestId: null };
+      setPending(null);
+      setSafety(assessed.message);
+      setError(null);
+      return null;
+    }
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    const requestId = makeRequestId();
+    client.current = beginRequest(client.current, requestId);
+    setPending("intake");
+    setError(null);
+    setSafety(null);
+    try {
+      const response = await fetch("/api/sim/intake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId, decision, ...(category ? { category } : {}), ...(today ? { today } : {}) }),
+        signal: controller.signal,
+      });
+      const body = await response.json();
+      if (client.current.pendingRequestId !== requestId) return null;
+      if (!response.ok) {
+        if (body.kind === "safety") setSafety(body.message);
+        else setError(typeof body.message === "string" ? body.message : "这一步暂时没完成，请稍后重试。");
+        return null;
+      }
+      const parsed = intakeResultSchema.parse(body);
+      if (parsed.requestId !== requestId) throw new Error("stale response");
+      client.current = { ...client.current, pendingRequestId: null };
+      return parsed;
+    } catch (cause) {
+      if (client.current.pendingRequestId === requestId && !(cause instanceof Error && cause.name === "AbortError")) {
+        setError("连接暂时中断，你刚才输入的内容仍保留，请稍后重试。");
+      }
+      return null;
+    } finally {
+      if (client.current.pendingRequestId === requestId || (client.current.pendingRequestId === null && abort.current === controller)) {
+        client.current = { ...client.current, pendingRequestId: null };
+        setPending(null);
+      }
+    }
+  }
+
   function start(constraints: UserConstraints, prepareOnly = true) {
     const assessed = assessSafety(JSON.stringify(constraints));
     if (assessed.blocked) {
@@ -265,7 +320,7 @@ export function useCrashRoom() {
 
   return {
     envelope, sourceSearch, resumable, storageNotice, pending, error, safety, plan, recent, reviews, saveNotice,
-    start, confirm, cancelPending, reset, resumeSession, dismissResume, setPlanReview, deleteSavedPlan, clearSavedPlans,
+    analyzeIntake, start, confirm, cancelPending, reset, resumeSession, dismissResume, setPlanReview, deleteSavedPlan, clearSavedPlans,
     dismissStorageNotice: () => setStorageNotice(null),
     step: (action: ActionInput, kanshanReply?: string) => {
       const value = client.current.envelope;

@@ -103,6 +103,24 @@ export function extractDecisionOptions(constraints: Pick<UserConstraints, "decis
       };
     }
   }
+  // Spoken parallel tasks without explicit "还是" (e.g. "下周五交黑客松，下个月考六级")
+  const clauses = text.split(/[，,。；;！？!?]+/u).map((c) => cleanPhrase(c)).filter((c) => c.length >= 3 && c.length <= 42);
+  const subjectClauses: Array<{ text: string; term: string; kind: ReturnType<typeof goalKind> }> = [];
+  for (const clause of clauses) {
+    const terms = subjectTerms(clause);
+    if (!terms.length) continue;
+    const kind = goalKind(clause);
+    if (!subjectClauses.some((item) => item.term === terms[0] || (kind !== "other" && item.kind === kind))) {
+      subjectClauses.push({ text: clause, term: terms[0], kind });
+    }
+    if (subjectClauses.length >= 2) break;
+  }
+  if (subjectClauses.length >= 2) {
+    return {
+      optionA: groundSubject(constraints.optionA?.trim() || subjectClauses[0].text, text).slice(0, 120),
+      optionB: groundSubject(constraints.optionB?.trim() || subjectClauses[1].text, text).slice(0, 120),
+    };
+  }
   return {
     optionA: (constraints.optionA?.trim() || categoryDefaults[constraints.category].optionA).slice(0, 120),
     optionB: (constraints.optionB?.trim() || categoryDefaults[constraints.category].optionB).slice(0, 120),

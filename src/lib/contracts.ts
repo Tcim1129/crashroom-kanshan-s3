@@ -287,6 +287,63 @@ export const planSchema = z.strictObject({
   fallbackWarning: z.string().max(200).optional(),
 });
 export type ActionPlan = z.infer<typeof planSchema>;
+export const intakeDimensionSchema = z.enum(["baseline", "timeline", "budget", "stoploss", "choices"]);
+
+export const intakeOptionPatchSchema = z.strictObject({
+  timeHours: z.number().min(0.25).max(20000).optional(),
+  dailyHours: z.number().min(0.25).max(16).optional(),
+  horizonDays: z.number().int().min(1).max(1825).optional(),
+  budgetCny: z.number().int().min(0).max(1000000).optional(),
+  stopLoss: z.string().max(160).optional(),
+  supportTag: z.string().max(40).optional(),
+  topConcern: z.string().max(80).optional(),
+});
+
+export const intakeQuestionSchema = z.strictObject({
+  id: z.string().min(1).max(32),
+  dimension: intakeDimensionSchema,
+  question: z.string().min(4).max(120),
+  placeholder: z.string().max(80).optional(),
+  options: z.array(z.strictObject({
+    label: z.string().min(1).max(48),
+    factText: z.string().min(2).max(120),
+    patch: intakeOptionPatchSchema.optional(),
+  })).min(2).max(4),
+});
+
+export const intakeRequestSchema = z.strictObject({
+  requestId: requestIdSchema,
+  decision: z.string().trim().min(2).max(600),
+  category: userConstraintsSchema.shape.category.optional(),
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+export const intakeExtractedSchema = z.strictObject({
+  category: userConstraintsSchema.shape.category.optional(),
+  optionA: z.string().max(120).optional(),
+  optionB: z.string().max(120).optional(),
+  horizonDays: z.number().int().min(1).max(1825).optional(),
+  deadlineDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  dailyHours: z.number().min(0.25).max(16).optional(),
+  timeHours: z.number().min(0.25).max(20000).optional(),
+  budgetCny: z.number().int().min(0).max(1000000).optional(),
+  budgetMentioned: z.boolean().optional(),
+  stopLoss: z.string().max(300).optional(),
+  supportTags: z.array(z.string().max(40)).max(8).optional(),
+  topConcern: z.string().max(120).optional(),
+});
+
+export const intakeResultSchema = z.strictObject({
+  requestId: requestIdSchema,
+  extracted: intakeExtractedSchema,
+  detectedLabels: z.array(z.string().max(60)).max(10),
+  sufficiency: z.enum(["ready", "needs_context"]),
+  missing: z.array(intakeDimensionSchema).max(5),
+  kanshanNote: z.string().min(4).max(220),
+  questions: z.array(intakeQuestionSchema).max(3),
+  generation: z.enum(["model", "rule_based"]),
+});
+
 export const startResultSchema = z.strictObject({
   requestId: requestIdSchema,
   envelope: envelopeSchema,

@@ -9,6 +9,13 @@ import { extractDecisionOptions } from "@/lib/premises";
 import { presentedNarrative } from "@/lib/narrative-facts";
 import { recommendPremise } from "@/lib/evidence-influence";
 import {
+  assessIntakeSufficiency,
+  mergeIntakeReplyIntoConstraints,
+  parseSpokenDecision,
+  type IntakeAnalysisResult,
+  type IntakeQuestionOption,
+} from "@/lib/intake";
+import {
   actCalendarMilestone,
   addDaysIso,
   diffDaysIso,
@@ -170,6 +177,22 @@ function buildInitialForm(baseIso: string): UserConstraints {
 
 const DEFAULT_TODAY = "2026-12-03";
 
+type BrowserSpeechRecognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => BrowserSpeechRecognition;
+  webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+};
+
 export default function CrashRoom() {
   const room = useCrashRoom();
   const [today, setToday] = useState(DEFAULT_TODAY);
@@ -177,6 +200,21 @@ export default function CrashRoom() {
   const [timeInput, setTimeInput] = useState<string>("16");
   const [budgetInput, setBudgetInput] = useState<string>("0");
   const [dailyInput, setDailyInput] = useState<string>("2");
+  const [manualFields, setManualFields] = useState<{
+    category?: boolean;
+    time?: boolean;
+    daily?: boolean;
+    budget?: boolean;
+    deadline?: boolean;
+    stopLoss?: boolean;
+    tags?: boolean;
+  }>({});
+  const [intakeSession, setIntakeSession] = useState<IntakeAnalysisResult | null>(null);
+  const [intakePicks, setIntakePicks] = useState<Record<string, IntakeQuestionOption>>({});
+  const [intakeFreeReply, setIntakeFreeReply] = useState("");
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const [listeningTarget, setListeningTarget] = useState<"decision" | "reply" | null>(null);
+  const speechRef = useRef<BrowserSpeechRecognition | null>(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [dismissedFindingId, setDismissedFindingId] = useState<string | null>(null);
@@ -213,6 +251,11 @@ export default function CrashRoom() {
     const localToday = todayIso();
     setToday(localToday);
     setForm((prev) => (prev.horizonDays ? { ...prev, deadlineDate: addDaysIso(localToday, prev.horizonDays) } : prev));
+    const sw = window as SpeechWindow;
+    setSpeechSupported(Boolean(sw.SpeechRecognition || sw.webkitSpeechRecognition));
+    return () => {
+      try { speechRef.current?.stop(); } catch { /* ignore */ }
+    };
   }, []);
 
   const state = room.envelope?.state;
@@ -362,8 +405,10 @@ export default function CrashRoom() {
     room.reset();
   }
 
-  // Bilateral preview & 14-day rehearsal window preview for Stage 1 form
+  // Bilateral preview, instant natural-language extraction & 14-day rehearsal window preview for Stage 1 form
   const previewOptions = extractDecisionOptions(form);
+  const liveParsed = parseSpokenDecision(form.decision, today);
+  const liveSufficiency = assessIntakeSufficiency(form.decision, liveParsed, manualFields);
   const previewHorizonDays = form.horizonDays ?? 30;
   const previewWindowDays = Math.min(14, previewHorizonDays);
   const previewDailyHours = form.dailyHours ?? 2;
@@ -444,26 +489,139 @@ export default function CrashRoom() {
                     : "定好你要比较的两边，先演一遍。");
 
   // --- Stage 1 Form Helpers ---
+  function applyAutoExtraction(nextText: string, forceResetManual = false) {
+    const parsed = parseSpokenDecision(nextText, today);
+    const overrides = forceResetManual ? {} : manualFields;
+    const base = buildInitialForm(today);
+    const nextDaily = !overrides.daily ? (parsed.dailyHours ?? base.dailyHours) : undefined;
+    const nextTime = !overrides.time ? (parsed.timeHours ?? base.timeHours) : undefined;
+    const nextBudget = !overrides.budget ? (parsed.budgetMentioned && parsed.budgetCny !== undefined ? parsed.budgetCny : base.budgetCny) : undefined;
+    if (nextTime !== undefined) setTimeInput(String(nextTime));
+    if (nextDaily !== undefined) setDailyInput(String(nextDaily));
+    if (nextBudget !== undefined) setBudgetInput(String(nextBudget));
+    setForm((prev) => ({
+      ...prev,
+      decision: nextText,
+      optionA: undefined,
+      optionB: undefined,
+      ...(parsed.category && !overrides.category ? { category: parsed.category } : {}),
+      ...(!overrides.deadline
+        ? {
+            horizonDays: parsed.horizonDays ?? base.horizonDays,
+            deadlineDate: parsed.deadlineDate ?? base.deadlineDate,
+          }
+        : {}),
+      ...(nextDaily !== undefined ? { dailyHours: nextDaily } : {}),
+      ...(nextTime !== undefined ? { timeHours: nextTime } : {}),
+      ...(nextBudget !== undefined ? { budgetCny: nextBudget } : {}),
+      ...(!overrides.stopLoss
+        ? {
+            stopLoss: parsed.stopLoss ?? base.stopLoss,
+            fallback: parsed.stopLoss ?? base.fallback,
+          }
+        : {}),
+      ...(!overrides.tags ? { supportTags: parsed.supportTags } : {}),
+      topConcern: parsed.topConcern,
+    }));
+  }
+
+  function applyIntakeExtractedFields(extracted: IntakeAnalysisResult["extracted"], baseForm: UserConstraints): UserConstraints {
+    const next: UserConstraints = { ...baseForm };
+    if (extracted.category && !manualFields.category) next.category = extracted.category;
+    if (extracted.optionA && !baseForm.optionA) next.optionA = extracted.optionA;
+    if (extracted.optionB && !baseForm.optionB) next.optionB = extracted.optionB;
+    if (extracted.horizonDays && !manualFields.deadline) {
+      next.horizonDays = extracted.horizonDays;
+      next.deadlineDate = extracted.deadlineDate ?? addDaysIso(today, extracted.horizonDays);
+    }
+    if (extracted.dailyHours && !manualFields.daily) {
+      next.dailyHours = extracted.dailyHours;
+      setDailyInput(String(extracted.dailyHours));
+    }
+    if (extracted.timeHours && !manualFields.time) {
+      next.timeHours = clampQuarterHours(extracted.timeHours);
+      setTimeInput(String(next.timeHours));
+    }
+    if (extracted.budgetMentioned && extracted.budgetCny !== undefined && !manualFields.budget) {
+      next.budgetCny = extracted.budgetCny;
+      setBudgetInput(String(extracted.budgetCny));
+    }
+    if (extracted.stopLoss && !manualFields.stopLoss) {
+      next.stopLoss = extracted.stopLoss;
+      next.fallback = extracted.stopLoss;
+    }
+    if (extracted.supportTags?.length && !manualFields.tags) {
+      next.supportTags = [...new Set([...(next.supportTags ?? []), ...extracted.supportTags])].slice(0, 8);
+    }
+    if (extracted.topConcern) next.topConcern = extracted.topConcern;
+    setForm(next);
+    return next;
+  }
+
+  function toggleVoiceInput(target: "decision" | "reply") {
+    if (listeningTarget) {
+      try { speechRef.current?.stop(); } catch { /* ignore */ }
+      setListeningTarget(null);
+      if (listeningTarget === target) return;
+    }
+    const sw = window as SpeechWindow;
+    const Ctor = sw.SpeechRecognition || sw.webkitSpeechRecognition;
+    if (!Ctor) return;
+    const rec = new Ctor();
+    rec.lang = "zh-CN";
+    rec.continuous = false;
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        if (event.results[i]?.isFinal) transcript += event.results[i][0]?.transcript ?? "";
+      }
+      const clean = transcript.trim();
+      if (!clean) return;
+      if (target === "decision") {
+        setIntakeSession(null);
+        setIntakePicks({});
+        const combined = form.decision.trim() ? `${form.decision.trim()}，${clean}` : clean;
+        applyAutoExtraction(combined.slice(0, 600));
+      } else {
+        setIntakeFreeReply((prev) => (prev.trim() ? `${prev.trim()}，${clean}` : clean).slice(0, 220));
+      }
+    };
+    rec.onerror = () => setListeningTarget(null);
+    rec.onend = () => setListeningTarget(null);
+    speechRef.current = rec;
+    setListeningTarget(target);
+    try {
+      rec.start();
+    } catch {
+      setListeningTarget(null);
+    }
+  }
+
   function setTimeHoursDirect(hours: number) {
     const clean = clampQuarterHours(hours);
+    setManualFields((prev) => ({ ...prev, time: true }));
     setForm((prev) => ({ ...prev, timeHours: clean }));
     setTimeInput(String(clean));
   }
 
   function setBudgetDirect(cny: number) {
     const clean = Math.max(0, Math.min(1000000, Math.round(cny)));
+    setManualFields((prev) => ({ ...prev, budget: true }));
     setForm((prev) => ({ ...prev, budgetCny: clean }));
     setBudgetInput(String(clean));
   }
 
   function setDailyDirect(hours: number) {
     const clean = Math.max(0.25, Math.min(16, Math.round(hours * 4) / 4));
+    setManualFields((prev) => ({ ...prev, daily: true }));
     setForm((prev) => ({ ...prev, dailyHours: clean }));
     setDailyInput(String(clean));
   }
 
   function handleTimeInputChange(raw: string) {
     if (!/^\d*\.?\d*$/.test(raw)) return;
+    setManualFields((prev) => ({ ...prev, time: true }));
     setTimeInput(raw);
     const parsed = Number(raw);
     if (raw !== "" && Number.isFinite(parsed) && parsed > 0) {
@@ -482,6 +640,7 @@ export default function CrashRoom() {
 
   function handleBudgetInputChange(raw: string) {
     if (!/^\d*$/.test(raw)) return;
+    setManualFields((prev) => ({ ...prev, budget: true }));
     setBudgetInput(raw);
     if (raw !== "") {
       const parsed = Math.max(0, Math.min(1000000, Math.round(Number(raw))));
@@ -497,6 +656,7 @@ export default function CrashRoom() {
 
   function handleDailyInputChange(raw: string) {
     if (!/^\d*\.?\d*$/.test(raw)) return;
+    setManualFields((prev) => ({ ...prev, daily: true }));
     setDailyInput(raw);
     const parsed = Number(raw);
     if (raw !== "" && Number.isFinite(parsed) && parsed > 0) {
@@ -514,20 +674,34 @@ export default function CrashRoom() {
   }
 
   function selectCategoryGuide(category: UserConstraints["category"]) {
+    setManualFields((prev) => ({ ...prev, category: true }));
     setForm((prev) => ({ ...prev, category }));
   }
 
   function clearDecisionInput() {
-    setForm((prev) => ({ ...prev, decision: "", optionA: undefined, optionB: undefined }));
+    const fresh = buildInitialForm(today);
+    setManualFields({});
+    setIntakeSession(null);
+    setIntakePicks({});
+    setIntakeFreeReply("");
+    setForm({ ...fresh, category: form.category });
+    setTimeInput(String(fresh.timeHours));
+    setBudgetInput(String(fresh.budgetCny));
+    setDailyInput(String(fresh.dailyHours ?? 2));
     document.getElementById("decision")?.focus();
   }
 
   function fillExampleDraft(exampleText: string) {
-    setForm((prev) => ({ ...prev, decision: exampleText, optionA: undefined, optionB: undefined }));
+    setManualFields({});
+    setIntakeSession(null);
+    setIntakePicks({});
+    setIntakeFreeReply("");
+    applyAutoExtraction(exampleText, true);
     document.getElementById("decision")?.focus();
   }
 
   function selectQuickSpan(days: number) {
+    setManualFields((prev) => ({ ...prev, deadline: true }));
     setForm((prev) => ({
       ...prev,
       horizonDays: days,
@@ -539,6 +713,7 @@ export default function CrashRoom() {
   function handleDeadlineChange(nextIso: string) {
     if (!nextIso) return;
     const days = Math.max(1, Math.min(1825, diffDaysIso(today, nextIso)));
+    setManualFields((prev) => ({ ...prev, deadline: true }));
     setForm((prev) => ({
       ...prev,
       deadlineDate: nextIso,
@@ -551,6 +726,7 @@ export default function CrashRoom() {
     const days = form.horizonDays ?? 30;
     const daily = form.dailyHours ?? 2;
     const est = clampQuarterHours(days * daily);
+    setManualFields((prev) => ({ ...prev, time: true }));
     setForm((prev) => ({
       ...prev,
       timeHours: est,
@@ -559,6 +735,7 @@ export default function CrashRoom() {
   }
 
   function togglePairTag(tag: string, pair: [string, string]) {
+    setManualFields((prev) => ({ ...prev, tags: true }));
     setForm((prev) => {
       const current = prev.supportTags ?? [];
       const other = pair[0] === tag ? pair[1] : pair[0];
@@ -570,6 +747,7 @@ export default function CrashRoom() {
   }
 
   function toggleExtraTag(tag: string) {
+    setManualFields((prev) => ({ ...prev, tags: true }));
     setForm((prev) => {
       const current = prev.supportTags ?? [];
       const next = current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag];
@@ -578,6 +756,7 @@ export default function CrashRoom() {
   }
 
   function toggleStopLossChip(phrase: string) {
+    setManualFields((prev) => ({ ...prev, stopLoss: true }));
     setForm((prev) => {
       const raw = prev.stopLoss.trim();
       const parts = raw ? raw.split(/[，,；;。]+/).map((s) => s.trim()).filter(Boolean) : [];
@@ -590,35 +769,82 @@ export default function CrashRoom() {
     });
   }
 
-  function start(event: FormEvent) {
-    event.preventDefault();
+  function buildFinalPayload(source: UserConstraints = form): UserConstraints {
     const parsedTime = Number(timeInput);
-    const finalHours = timeInput.trim() !== "" && Number.isFinite(parsedTime) && parsedTime > 0
+    const finalHours = source === form && timeInput.trim() !== "" && Number.isFinite(parsedTime) && parsedTime > 0
       ? clampQuarterHours(parsedTime)
-      : clampQuarterHours(form.timeHours);
-    const finalBudget = budgetInput.trim() === ""
-      ? 0
-      : Math.max(0, Math.min(1000000, Math.round(Number(budgetInput) || 0)));
-    const safeStopLoss = form.stopLoss.trim() || "保留原有退路与节奏，不通宵，不借钱。";
-    const payload: UserConstraints = {
-      decision: form.decision.trim(),
-      category: form.category,
+      : clampQuarterHours(source.timeHours);
+    const finalBudget = source === form
+      ? (budgetInput.trim() === "" ? 0 : Math.max(0, Math.min(1000000, Math.round(Number(budgetInput) || 0))))
+      : Math.max(0, Math.min(1000000, Math.round(source.budgetCny)));
+    const safeStopLoss = source.stopLoss.trim() || "保留原有退路与节奏，不通宵，不借钱。";
+    return {
+      decision: source.decision.trim(),
+      category: source.category,
       timeHours: finalHours,
       budgetCny: finalBudget,
       fallback: safeStopLoss,
       stopLoss: safeStopLoss,
-      ...(form.optionA?.trim() ? { optionA: form.optionA.trim() } : {}),
-      ...(form.optionB?.trim() ? { optionB: form.optionB.trim() } : {}),
-      ...(form.deadlineDate ? { deadlineDate: form.deadlineDate } : {}),
-      ...(form.horizonDays ? { horizonDays: form.horizonDays } : {}),
-      ...(form.dailyHours ? { dailyHours: form.dailyHours } : {}),
-      ...(form.supportTags && form.supportTags.length > 0 ? { supportTags: form.supportTags } : {}),
-      ...(form.topConcern ? { topConcern: form.topConcern } : {}),
+      ...(source.optionA?.trim() ? { optionA: source.optionA.trim() } : {}),
+      ...(source.optionB?.trim() ? { optionB: source.optionB.trim() } : {}),
+      ...(source.deadlineDate ? { deadlineDate: source.deadlineDate } : {}),
+      ...(source.horizonDays ? { horizonDays: source.horizonDays } : {}),
+      ...(source.dailyHours ? { dailyHours: source.dailyHours } : {}),
+      ...(source.supportTags && source.supportTags.length > 0 ? { supportTags: source.supportTags } : {}),
+      ...(source.topConcern ? { topConcern: source.topConcern } : {}),
     };
+  }
+
+  function launchWithPayload(payload: UserConstraints) {
     setForm(payload);
-    setTimeInput(String(finalHours));
-    setBudgetInput(String(finalBudget));
+    setTimeInput(String(payload.timeHours));
+    setBudgetInput(String(payload.budgetCny));
+    if (payload.dailyHours) setDailyInput(String(payload.dailyHours));
+    setIntakeSession(null);
+    setIntakePicks({});
+    setIntakeFreeReply("");
     void room.start(payload, true);
+  }
+
+  async function requestIntakeFollowUp() {
+    const trimmed = form.decision.trim();
+    if (!trimmed) return;
+    const result = await room.analyzeIntake(trimmed, form.category, today);
+    if (!result) return;
+    const updatedForm = applyIntakeExtractedFields(result.extracted, form);
+    if (result.questions.length > 0) {
+      setIntakeSession(result);
+      setIntakePicks({});
+      setIntakeFreeReply("");
+    } else {
+      launchWithPayload(buildFinalPayload(updatedForm));
+    }
+  }
+
+  function submitIntakeAndStart() {
+    const merged = mergeIntakeReplyIntoConstraints(
+      buildFinalPayload(form),
+      Object.values(intakePicks),
+      intakeFreeReply,
+      today,
+    );
+    launchWithPayload(buildFinalPayload(merged));
+  }
+
+  async function start(event: FormEvent) {
+    event.preventDefault();
+    if (!form.decision.trim()) return;
+    // If the user already answered the follow-up card, merge and launch immediately.
+    if (intakeSession) {
+      submitIntakeAndStart();
+      return;
+    }
+    // If the user only typed a short/sparse sentence, ask 2-3 targeted background questions first so the story has real substance.
+    if (!liveSufficiency.ready) {
+      await requestIntakeFollowUp();
+      return;
+    }
+    launchWithPayload(buildFinalPayload(form));
   }
 
   function handleConfirmPremises(declarations: PremiseDeclaration[]) {
@@ -894,24 +1120,37 @@ export default function CrashRoom() {
                         {/* Core 1: User's Own Decision + Lightweight Writing Angle Hints */}
                         <div className="wb-section">
                           <div className="wb-head">
-                            <label htmlFor="decision">1. 写下你现在真正在纠结的选择</label>
-                            {form.decision.trim() ? (
-                              <button type="button" className="clear-link" disabled={busy} onClick={clearDecisionInput}>
-                                清空重写
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="clear-link"
-                                disabled={busy}
-                                onClick={() => fillExampleDraft(activeGuide.exampleText)}
-                              >
-                                不知道怎么写？填入参考句
-                              </button>
-                            )}
+                            <label htmlFor="decision">1. 直接说一句你的纠结（时间、预算、底线都会自动识别）</label>
+                            <div className="wb-head-actions">
+                              {speechSupported && (
+                                <button
+                                  type="button"
+                                  className={`voice-mic-btn ${listeningTarget === "decision" ? "listening" : ""}`}
+                                  disabled={busy}
+                                  onClick={() => toggleVoiceInput("decision")}
+                                >
+                                  <Icon name="mic" size={14} />
+                                  {listeningTarget === "decision" ? "正在听…点此停止" : "语音说一句"}
+                                </button>
+                              )}
+                              {form.decision.trim() ? (
+                                <button type="button" className="clear-link" disabled={busy} onClick={clearDecisionInput}>
+                                  清空重写
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="clear-link"
+                                  disabled={busy}
+                                  onClick={() => fillExampleDraft(activeGuide.exampleText)}
+                                >
+                                  填入参考句
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          <div className="writing-guide-strip" aria-label="可以从这些方面写起">
-                            <span className="wgs-label">建议顺手写清：</span>
+                          <div className="writing-guide-strip" aria-label="可以直接一句话顺带提到">
+                            <span className="wgs-label">顺口说到会自动填入：</span>
                             {activeGuide.angles.map((angle) => (
                               <span key={angle} className="guide-angle-chip">
                                 {angle}
@@ -926,11 +1165,32 @@ export default function CrashRoom() {
                             required
                             rows={3}
                             value={form.decision}
-                            onChange={(event) =>
-                              setForm({ ...form, decision: event.target.value, optionA: undefined, optionB: undefined })
-                            }
+                            onChange={(event) => {
+                              setIntakeSession(null);
+                              setIntakePicks({});
+                              applyAutoExtraction(event.target.value);
+                            }}
                             disabled={busy}
                           />
+                          {form.decision.trim().length >= 3 && liveParsed.detectedLabels.length > 0 && (
+                            <div className="auto-detected-bar" aria-label="已自动识别并填入的背景信息">
+                              <span className="adb-label">
+                                <Icon name="sparkles" size={13} />
+                                已从你这句话自动填入：
+                              </span>
+                              <div className="adb-pills">
+                                {liveParsed.detectedLabels.map((label) => (
+                                  <span key={label} className="adb-pill">{label}</span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {form.decision.trim().length >= 3 && !liveSufficiency.ready && !intakeSession && (
+                            <div className="intake-hint-strip" role="note">
+                              <strong>背景还偏少：</strong>
+                              <span>{liveSufficiency.reason}</span>
+                            </div>
+                          )}
                           {form.decision.trim().length >= 4 && (
                             <div className="auto-sides-wrap">
                               <div className="auto-sides-preview" aria-label="识别出的两种做法">
@@ -1117,9 +1377,10 @@ export default function CrashRoom() {
                       required
                       placeholder="例如：不借钱、不通宵、保留主线考试或课程"
                       value={form.stopLoss}
-                      onChange={(event) =>
-                        setForm({ ...form, fallback: event.target.value, stopLoss: event.target.value })
-                      }
+                      onChange={(event) => {
+                        setManualFields((prev) => ({ ...prev, stopLoss: true }));
+                        setForm({ ...form, fallback: event.target.value, stopLoss: event.target.value });
+                      }}
                       disabled={busy}
                     />
                   </div>
@@ -1288,21 +1549,147 @@ export default function CrashRoom() {
                     </div>
                   )}
 
-                  {/* Launch Bar — Honest Loading + Cancel */}
-                  <div className="wb-launch">
-                    <div className="launch-row">
-                      <button type="submit" className="button button-primary start-button" disabled={busy || !form.decision.trim()}>
-                        <Icon name="film" size={18} />
-                        {busy ? "正在检索知乎经历…" : "找知乎经历，先核 3 件事 →"}
-                      </button>
-                      {room.pending === "start" && (
-                        <button type="button" className="button button-outline cancel-start-btn" onClick={room.cancelPending}>
-                          取消
+                  {/* Conversational Background Clarifier (when user gave very little context) */}
+                  {intakeSession && intakeSession.questions.length > 0 && (
+                    <section className="intake-clarifier-card" aria-label="刘看山追问补全背景">
+                      <div className="icc-head">
+                        <img src="/images/kanshan-official.jpg" alt="刘看山" width="42" height="42" className="icc-avatar" />
+                        <div className="icc-intro">
+                          <strong>刘看山先问你 {intakeSession.questions.length} 个小问题，故事才演得实</strong>
+                          <p>{intakeSession.kanshanNote}</p>
+                        </div>
+                      </div>
+
+                      <div className="icc-questions">
+                        {intakeSession.questions.map((q, idx) => {
+                          const picked = intakePicks[q.id];
+                          return (
+                            <div key={q.id} className="icc-q">
+                              <span className="icc-q-title">
+                                <em>0{idx + 1}</em> {q.question}
+                              </span>
+                              <div className="icc-options" role="group" aria-label={q.question}>
+                                {q.options.map((opt) => {
+                                  const active = picked?.label === opt.label;
+                                  return (
+                                    <button
+                                      key={opt.label}
+                                      type="button"
+                                      disabled={busy}
+                                      aria-pressed={active}
+                                      className={`icc-opt-btn ${active ? "active" : ""}`}
+                                      onClick={() =>
+                                        setIntakePicks((prev) => {
+                                          const next = { ...prev };
+                                          if (active) delete next[q.id];
+                                          else next[q.id] = opt;
+                                          return next;
+                                        })
+                                      }
+                                    >
+                                      {active ? "✓ " : ""}
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="icc-reply-row">
+                        <input
+                          type="text"
+                          className="icc-reply-input"
+                          aria-label="也可以直接补充一句现状、时间或预算"
+                          maxLength={220}
+                          disabled={busy}
+                          value={intakeFreeReply}
+                          onChange={(e) => setIntakeFreeReply(e.target.value)}
+                          placeholder="或直接补充一句（时间、预算、现状都能识别）…"
+                        />
+                        {speechSupported && (
+                          <button
+                            type="button"
+                            className={`voice-mic-btn ${listeningTarget === "reply" ? "listening" : ""}`}
+                            disabled={busy}
+                            onClick={() => toggleVoiceInput("reply")}
+                          >
+                            <Icon name="mic" size={14} />
+                            {listeningTarget === "reply" ? "停止" : "语音补充"}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="icc-actions">
+                        <button
+                          type="button"
+                          className="button button-primary"
+                          disabled={busy || (Object.keys(intakePicks).length === 0 && !intakeFreeReply.trim())}
+                          onClick={submitIntakeAndStart}
+                        >
+                          <Icon name="film" size={17} />
+                          {room.pending === "start" ? "正在检索知乎经历…" : "背景补实了，去找知乎经历并开演 →"}
                         </button>
-                      )}
-                    </div>
-                    {room.pending === "start" && (
-                      <PendingProgress kind="start" note="取消不会清空已填内容。" inline onCancel={room.cancelPending} />
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={busy}
+                          onClick={() => launchWithPayload(buildFinalPayload(form))}
+                        >
+                          不补了，按现有信息直接演
+                        </button>
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Launch Bar — Smart Intake vs Direct Launch + Cancel */}
+                  <div className="wb-launch">
+                    {!intakeSession && (
+                      <div className="launch-row">
+                        <button type="submit" className="button button-primary start-button" disabled={busy || !form.decision.trim()}>
+                          <Icon name={liveSufficiency.ready ? "film" : "sparkles"} size={18} />
+                          {room.pending === "intake"
+                            ? "刘看山正在读懂你的情况…"
+                            : room.pending === "start"
+                              ? "正在检索知乎经历…"
+                              : liveSufficiency.ready
+                                ? "找知乎经历，先核 3 件事 →"
+                                : "下一步：让看山帮我补实背景 →"}
+                        </button>
+                        {!liveSufficiency.ready && form.decision.trim().length >= 2 && !busy && (
+                          <button
+                            type="button"
+                            className="button button-outline"
+                            onClick={() => launchWithPayload(buildFinalPayload(form))}
+                          >
+                            直接开演
+                          </button>
+                        )}
+                        {liveSufficiency.ready && form.decision.trim().length >= 6 && !busy && (
+                          <button
+                            type="button"
+                            className="button button-outline"
+                            onClick={() => void requestIntakeFollowUp()}
+                          >
+                            让看山追问补全
+                          </button>
+                        )}
+                        {(room.pending === "start" || room.pending === "intake") && (
+                          <button type="button" className="button button-outline cancel-start-btn" onClick={room.cancelPending}>
+                            取消
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {(room.pending === "start" || room.pending === "intake") && (
+                      <PendingProgress
+                        kind={room.pending === "intake" ? "intake" : "start"}
+                        note="取消不会清空已填内容。"
+                        inline
+                        onCancel={room.cancelPending}
+                      />
                     )}
                     <p className="privacy-disclosure">
                       隐私说明：提交的纠结与条件会发往知乎公开检索及第三方大模型用于本轮推演；会话与预案仅存在当前浏览器，不会上传建档。

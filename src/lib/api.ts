@@ -1,6 +1,8 @@
 import { ZodError } from "zod";
-import { confirmRequestSchema, DomainError, planRequestSchema, reloadRequestSchema, startRequestSchema, stepRequestSchema } from "./contracts";
-import { assessSafety } from "./safety";
+import { confirmRequestSchema, DomainError, intakeRequestSchema, planRequestSchema, reloadRequestSchema, startRequestSchema, stepRequestSchema } from "./contracts";
+import { assessSafety, checkScope } from "./safety";
+import { buildLocalIntakeAnalysis } from "./intake";
+import { todayIso } from "./horizon";
 import { sealSession, verifySession } from "./session";
 import { resumeTimelineRun } from "./timeline";
 import { confirmSimulation, makeActionPlanAsync, reloadSimulation, startSimulation, stepSimulation, type SimulationDependencies } from "./simulation";
@@ -79,6 +81,17 @@ export function createApi(dependencies: SimulationDependencies) {
     }
   };
   return {
+    intake: handle(async (value, request) => {
+      const input = intakeRequestSchema.parse(value); admit(request);
+      if (!checkScope(input.decision).allowed) {
+        throw new DomainError("scope", "这次只预演学习、求职、竞赛和项目选择。", 422);
+      }
+      const today = input.today ?? todayIso();
+      const result = dependencies.analyzeIntake
+        ? await dependencies.analyzeIntake({ decision: input.decision, category: input.category, today })
+        : buildLocalIntakeAnalysis(input.decision, today, input.category);
+      return { requestId: input.requestId, ...result };
+    }),
     start: handle(async (value, request) => {
       const input = startRequestSchema.parse(value); admit(request);
       const { state, sourceSearch } = await startSimulation(input.userConstraints, dependencies, { prepareOnly: input.prepareOnly });

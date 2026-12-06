@@ -109,7 +109,12 @@ export function useDialogFocusTrap(containerRef: RefObject<HTMLElement | null>, 
   }, [containerRef, active]);
 }
 
-const PHASE_STEPS: Record<"start" | "confirm" | "step" | "reload" | "plan", [string, string, string]> = {
+const PHASE_STEPS: Record<"intake" | "start" | "confirm" | "step" | "reload" | "plan", [string, string, string]> = {
+  intake: [
+    "正在听懂你这句话里的时间、预算和底线…",
+    "正在看还缺哪些关键背景，避免故事演得太空…",
+    "刘看山正在整理 2–3 个最关键的追问…",
+  ],
   start: [
     "正在提炼关键词，去知乎找真实个人复盘…",
     "正在按你的处境过滤无关帖与推广内容…",
@@ -143,7 +148,7 @@ export function PendingProgress({
   inline = false,
   onCancel,
 }: {
-  kind: "start" | "confirm" | "step" | "reload" | "plan";
+  kind: "intake" | "start" | "confirm" | "step" | "reload" | "plan";
   note?: string;
   inline?: boolean;
   onCancel?: () => void;

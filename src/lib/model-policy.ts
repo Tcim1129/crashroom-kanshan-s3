@@ -1,10 +1,11 @@
-export type ModelOperation = "narrative" | "query" | "action" | "plan";
+export type ModelOperation = "narrative" | "query" | "action" | "plan" | "intake";
 // All attempts, including a 429 or validation retry, share one deadline.
 export const modelPolicy = {
   narrative: { attemptMs: 40000, totalMs: 65000, maxAttempts: 2, reservedStoryCalls: 0 },
   query: { attemptMs: 10000, totalMs: 10000, maxAttempts: 1, reservedStoryCalls: 2 },
   action: { attemptMs: 12000, totalMs: 12000, maxAttempts: 1, reservedStoryCalls: 1 },
   plan: { attemptMs: 25000, totalMs: 35000, maxAttempts: 2, reservedStoryCalls: 1 },
+  intake: { attemptMs: 12000, totalMs: 12000, maxAttempts: 1, reservedStoryCalls: 1 },
 } as const;
 export const FREE_QUOTA_FLOOR = 1;
 export function canSpendModelCall(operation: ModelOperation, remaining: number) {

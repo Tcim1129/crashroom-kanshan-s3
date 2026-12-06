@@ -1,5 +1,5 @@
 import { createApi } from "./api";
-import { generateActionPlanResult, generateNarrative, parseCustomActionResult, refineSearchQueryResult } from "./model";
+import { analyzeIntakeResult, generateActionPlanResult, generateNarrative, parseCustomActionResult, refineSearchQueryResult } from "./model";
 import { searchZhihu } from "./zhihu";
 
 export const simulationApi = createApi({
@@ -9,4 +9,5 @@ export const simulationApi = createApi({
   refineQuery: refineSearchQueryResult,
   parseAction: parseCustomActionResult,
   generatePlan: (state, targetPremiseId) => generateActionPlanResult(state, fetch, targetPremiseId),
+  analyzeIntake: analyzeIntakeResult,
 });

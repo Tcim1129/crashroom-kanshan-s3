@@ -18,6 +18,7 @@ import { planDraftMatchesBounds } from "./model";
 import { deriveCostDossier, derivePrerequisiteLedger } from "./analytics";
 import { extractDecisionOptions } from "./premises";
 import { normalizeModelOutcome, type ModelOutcome } from "./model-policy";
+import type { IntakeAnalysisResult } from "./intake";
 
 export type SimulationDependencies = {
   search: (query: string, constraints?: UserConstraints) => Promise<SearchResult>;
@@ -25,6 +26,7 @@ export type SimulationDependencies = {
   refineQuery?: (constraints: UserConstraints) => Promise<string | ModelOutcome<string> | null>;
   parseAction?: (text: string, state: Timeline) => Promise<ParsedActionHint | ModelOutcome<ParsedActionHint> | null>;
   generatePlan?: (state: Timeline, targetPremiseId?: string) => Promise<PlanDraft | ModelOutcome<PlanDraft> | null>;
+  analyzeIntake?: (input: { decision: string; category?: UserConstraints["category"]; today: string }) => Promise<IntakeAnalysisResult>;
 };
 
 export async function startSimulation(
