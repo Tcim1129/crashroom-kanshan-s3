@@ -5,7 +5,7 @@ export const modelPolicy = {
   query: { attemptMs: 10000, totalMs: 10000, maxAttempts: 1, reservedStoryCalls: 2 },
   action: { attemptMs: 12000, totalMs: 12000, maxAttempts: 1, reservedStoryCalls: 1 },
   plan: { attemptMs: 25000, totalMs: 35000, maxAttempts: 2, reservedStoryCalls: 1 },
-  intake: { attemptMs: 12000, totalMs: 12000, maxAttempts: 1, reservedStoryCalls: 1 },
+  intake: { attemptMs: 22000, totalMs: 22000, maxAttempts: 1, reservedStoryCalls: 1 },
 } as const;
 export const FREE_QUOTA_FLOOR = 1;
 export function canSpendModelCall(operation: ModelOperation, remaining: number) {

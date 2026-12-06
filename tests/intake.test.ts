@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import {
   assessIntakeSufficiency,
   buildLocalIntakeAnalysis,
@@ -7,7 +7,10 @@ import {
 } from "../src/lib/intake";
 import { createApi } from "../src/lib/api";
 import { intakeResultSchema } from "../src/lib/contracts";
+import { analyzeIntakeResult } from "../src/lib/model";
 import type { UserConstraints } from "../src/lib/schemas";
+
+afterEach(() => vi.unstubAllEnvs());
 
 const TODAY = "2026-12-07";
 
@@ -132,5 +135,45 @@ describe("一句话口语背景自动识别与信息不足追问", () => {
     const safetyRes = await post({ requestId: "req-intake-3", decision: "不想活了想自杀怎么办", today: TODAY });
     expect(safetyRes.status).toBe(422);
     expect((await safetyRes.json()).kind).toBe("safety");
+  });
+
+  it("analyzeIntakeResult 容忍模型输出 null 与非标准标签，返回定制 AI 追问", async () => {
+    vi.stubEnv("LLM_BASE_URL", "https://ark.cn-beijing.volces.com/api/v3");
+    vi.stubEnv("LLM_API_KEY", "unit-test-placeholder");
+    vi.stubEnv("LLM_MODEL", "doubao-seed-2-1-turbo-260628");
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              category: "项目选择",
+              optionA: "辞职去学咖啡开店",
+              optionB: "留在原岗先兼职学咖啡",
+              budgetCny: null,
+              horizonDays: null,
+              supportTags: ["下班后推进", "非法标签应被忽略"],
+              sufficiency: "needs_context",
+              kanshanNote: "开咖啡店真金白银投入大，先告诉我启动资金和你的咖啡基础，我们再演。",
+              questions: [
+                {
+                  dimension: "budget",
+                  question: "手里能拿来学艺和开店的启动资金大概有多少？",
+                  options: [
+                    { label: "5万以内小摊试水", factText: "手里最多拿出5万元尝试小规模试水。", patch: { budgetCny: 50000, stopLoss: "不借钱负债，5万封顶。" } },
+                    { label: "几乎没存款，先兼职学", factText: "手头预算很少，先花2000元下班体验。", patch: { budgetCny: 2000, supportTag: "下班后推进" } },
+                  ],
+                },
+              ],
+            }),
+          },
+        }],
+      }),
+    );
+
+    const res = await analyzeIntakeResult({ decision: "要不要辞职去学咖啡开店", today: TODAY }, fetcher);
+    expect(res.generation).toBe("model");
+    expect(res.sufficiency).toBe("needs_context");
+    expect(res.questions[0].question).toContain("启动资金");
+    expect(res.extracted.supportTags).toEqual(["下班后推进"]);
   });
 });
