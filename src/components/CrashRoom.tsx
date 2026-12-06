@@ -40,6 +40,7 @@ import {
   SourcePanel,
   StoryGrounding,
   TargetPremisePicker,
+  useDialogFocusTrap,
   type FlowStepStatus,
   type KanshanMood,
 } from "./SceneParts";
@@ -162,7 +163,7 @@ function buildInitialForm(baseIso: string): UserConstraints {
     budgetCny: 0,
     fallback: "不通宵熬夜，不借钱负债。",
     stopLoss: "不通宵熬夜，不借钱负债。",
-    supportTags: ["独自推进", "课余/业余抽空"],
+    supportTags: [],
   };
 }
 
@@ -179,6 +180,7 @@ export default function CrashRoom() {
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [dismissedFindingId, setDismissedFindingId] = useState<string | null>(null);
   const [freeAction, setFreeAction] = useState("");
+  const [pendingCustomConfirm, setPendingCustomConfirm] = useState<{ text: string; defaultHours: number } | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [kanshanReply, setKanshanReply] = useState("");
   const [pendingFirstChoice, setPendingFirstChoice] = useState<Choice | null>(null);
@@ -201,6 +203,8 @@ export default function CrashRoom() {
   const [editSidesOpen, setEditSidesOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [viewedPlan, setViewedPlan] = useState<ActionPlan | null>(null);
+  const libraryDialogRef = useRef<HTMLElement | null>(null);
+  useDialogFocusTrap(libraryDialogRef, libraryOpen);
   const sceneHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const prevStageScrollKeyRef = useRef<string>("opening");
 
@@ -263,6 +267,7 @@ export default function CrashRoom() {
     prevStageScrollKeyRef.current = stageScrollKey;
     setNoteOpen(false);
     setKanshanReply("");
+    setPendingCustomConfirm(null);
     setPendingOverwriteReload(null);
     if (stageScrollKey === "opening") return;
     const firstComparisonJustConfirmed = hasFirstActComparison
@@ -316,7 +321,7 @@ export default function CrashRoom() {
     : inPlan && !bothRunsEnded
       ? { 3: "仅单线" }
       : state.activeRunId === "B" && !bothRunsEnded
-        ? { 3: "B 线改选中" }
+        ? { 3: "改选中" }
         : bothRunsEnded && !inPlan
           ? { 3: "已对照" }
           : {};
@@ -657,14 +662,27 @@ export default function CrashRoom() {
     }
   }
 
-  async function custom(event: FormEvent) {
-    event.preventDefault();
-    if (!freeAction.trim()) return;
-    if (await room.step({ text: freeAction.trim() }, kanshanReply)) {
+  async function executeCustomText(text: string) {
+    setPendingCustomConfirm(null);
+    if (await room.step({ text }, kanshanReply)) {
       setFreeAction("");
       setKanshanReply("");
       setNoteOpen(false);
     }
+  }
+
+  async function custom(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = freeAction.trim();
+    if (!trimmed) return;
+    const hasExplicitDuration = /\d+(?:\.\d+)?\s*(?:小时|钟头|h|分钟|分)|[一二两三四五六七八九十半]\s*(?:个)?(?:小时|钟头|分钟)/iu.test(trimmed);
+    const isPauseText = /^(?:先)?(?:暂停|停下|休息|观望|暂缓|不动)/u.test(trimmed);
+    if (!hasExplicitDuration && !isPauseText) {
+      const defaultHours = Math.abs(frame?.choices[0]?.resourceDelta.timeHours ?? 2);
+      setPendingCustomConfirm({ text: trimmed, defaultHours });
+      return;
+    }
+    await executeCustomText(trimmed);
   }
 
   const maxDate = addDaysIso(today, 1825);
@@ -724,6 +742,14 @@ export default function CrashRoom() {
       </header>
 
       <main id="room-main">
+        {room.error && (
+          <div className="error-message top-pinned" role="alert">
+            <p>{room.error}</p>
+            <button type="button" onClick={room.dismissError} aria-label="关闭提示">
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        )}
         {room.safety ? (
           <section className="safety-room">
             <div className="safety-content">
@@ -1275,8 +1301,11 @@ export default function CrashRoom() {
                       )}
                     </div>
                     {room.pending === "start" && (
-                      <PendingProgress kind="start" note="取消不会清空已填内容。" inline />
+                      <PendingProgress kind="start" note="取消不会清空已填内容。" inline onCancel={room.cancelPending} />
                     )}
+                    <p className="privacy-disclosure">
+                      隐私说明：提交的纠结与条件会发往知乎公开检索及第三方大模型用于本轮推演；会话与预案仅存在当前浏览器，不会上传建档。
+                    </p>
                   </div>
                 </form>
                     </>
@@ -1302,13 +1331,8 @@ export default function CrashRoom() {
                 setEditSidesOpen(true);
                 room.reset();
               }}
+              onCancel={room.cancelPending}
             />
-            {busy && (
-              <div className="working-message" role="status">
-                <span className="film-spinner" />
-                正在冻结本轮来源与前提声明，准备进入第 1 幕…
-              </div>
-            )}
           </div>
         ) : inDualCompare ? (
           /* ================= STAGE 3B: 同条件双轨模拟对照 ================= */
@@ -1327,11 +1351,11 @@ export default function CrashRoom() {
             {pendingOverwriteReload && (
               <div className="overwrite-confirm-banner" role="alert">
                 <span>
-                  从第 {pendingOverwriteReload.fromAct} 幕重新改选会替换当前的改选路线 B（首次路线 A 完整保留），确认继续吗？
+                  从第 {pendingOverwriteReload.fromAct} 幕重新改选会替换当前的改选版（首演记录完整保留），确认继续吗？
                 </span>
                 <div className="ocb-actions">
                   <button type="button" className="button-mini-primary" onClick={confirmOverwriteReload}>
-                    确认替换 B 线
+                    确认替换改选版
                   </button>
                   <button type="button" className="text-button" onClick={() => setPendingOverwriteReload(null)}>
                     先不改
@@ -1349,7 +1373,7 @@ export default function CrashRoom() {
               onInspectConditions={() => setInspectorOpen(true)}
             />
             {busy && (
-              <PendingProgress kind={room.pending === "plan" ? "plan" : "reload"} />
+              <PendingProgress kind={room.pending === "plan" ? "plan" : "reload"} onCancel={room.cancelPending} />
             )}
           </div>
         ) : inPlan ? (
@@ -1377,7 +1401,7 @@ export default function CrashRoom() {
               onBackToDiff={() => setShowPlanView(false)}
             />
             {busy && (
-              <PendingProgress kind="plan" />
+              <PendingProgress kind="plan" onCancel={room.cancelPending} />
             )}
           </div>
         ) : (
@@ -1387,7 +1411,7 @@ export default function CrashRoom() {
               <div className="screening-title">
                 <div>
                   <span className={`eyebrow ${state.activeRunId === "B" ? "rewind-pill" : ""}`}>
-                    {state.activeRunId === "A" ? "首次路线 A" : "改选路线 B · 同条件对照"}
+                    {state.activeRunId === "A" ? "首演" : "改选版 · 同条件对照"}
                     {!state.zhihuEvidence.length ? " · 无来源假设模拟" : ""}
                   </span>
                   <h1>{state.userConstraints.decision}</h1>
@@ -1443,7 +1467,7 @@ export default function CrashRoom() {
               />
               {!hasFirstActComparison && otherRun?.current && (
                 <button type="button" className="button button-secondary" disabled={busy} onClick={() => void room.resumeRun(otherRun.id)}>
-                  继续 {otherRun.id} 线第 {otherRun.current.act} 幕
+                  继续{otherRun.id === "A" ? "首演" : "改选版"}第 {otherRun.current.act} 幕
                 </button>
               )}
               {state.activeRunId === "B" && !hasFirstActComparison && <DualTrackMiniRail state={state} />}
@@ -1515,8 +1539,8 @@ export default function CrashRoom() {
 
                   {/* Run B Inline Ghost Reference & Optional Controlled "Follow Run A" Action */}
                   {aRecordForCurrentAct && (
-                    <div className="ghost-track-bar" aria-label="首次路线 A 同期对照">
-                      <span className="ghost-tag">首次 A 线这幕选了</span>
+                    <div className="ghost-track-bar" aria-label="首演同期对照">
+                      <span className="ghost-tag">首演这幕选了</span>
                       <strong>{aRecordForCurrentAct.choice.text}</strong>
                       <small>
                         当时剩 {formatDuration(aRecordForCurrentAct.after.timeHours, state.userConstraints.dailyHours)}
@@ -1534,12 +1558,12 @@ export default function CrashRoom() {
                           onClick={() => void submitFollowAction()}
                         >
                           <span className="fab-tag">单点对照推荐</span>
-                          <strong>沿用 A 线这一幕做法：{aRecordForCurrentAct.choice.text}</strong>
+                          <strong>沿用首演这一幕做法：{aRecordForCurrentAct.choice.text}</strong>
                           <Icon name="arrow" size={16} />
                         </button>
                       ) : (
                         <div className="follow-a-blocked" role="status">
-                          <strong>当前无法沿用 A 线原动作</strong>
+                          <strong>当前无法沿用首演原动作</strong>
                           <span>{followCheck.reason}</span>
                         </div>
                       )}
@@ -1563,6 +1587,7 @@ export default function CrashRoom() {
                     <PendingProgress
                       kind={room.pending === "reload" ? "reload" : room.pending === "plan" ? "plan" : "step"}
                       inline
+                      onCancel={room.cancelPending}
                     />
                   )}
 
@@ -1659,7 +1684,10 @@ export default function CrashRoom() {
                         id="custom-action"
                         aria-label="输入自己的具体做法"
                         value={freeAction}
-                        onChange={(event) => setFreeAction(event.target.value)}
+                        onChange={(event) => {
+                          setFreeAction(event.target.value);
+                          setPendingCustomConfirm(null);
+                        }}
                         maxLength={600}
                         placeholder="或者自定义你的具体做法、时间与金额（如：用 3 小时和 120 元做最小验证）"
                         disabled={busy}
@@ -1668,6 +1696,33 @@ export default function CrashRoom() {
                         <Icon name="arrow" size={18} />
                       </button>
                     </div>
+                    {pendingCustomConfirm && (
+                      <div className="custom-confirm-strip" role="status">
+                        <span>
+                          未写明耗时，提交后将按本幕默认节奏预留约 <b>{pendingCustomConfirm.defaultHours} 小时 · ¥0</b>（也可以直接在上面补写具体小时数）。
+                        </span>
+                        <div className="ccs-actions">
+                          <button
+                            type="button"
+                            className="button-mini-primary"
+                            disabled={busy}
+                            onClick={() => void executeCustomText(pendingCustomConfirm.text)}
+                          >
+                            按约 {pendingCustomConfirm.defaultHours}h 提交
+                          </button>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => {
+                              setPendingCustomConfirm(null);
+                              document.getElementById("custom-action")?.focus();
+                            }}
+                          >
+                            去补写时长
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <details className="free-action-examples"><summary>需要灵感？查看自由行动示例</summary>
                     <div className="starter-chips" aria-label="快捷自定义示例">
                       {CUSTOM_ACTION_STARTERS.map((starter) => (
@@ -1711,7 +1766,7 @@ export default function CrashRoom() {
                 /* Run A Single Ending */
                 <section className="scene-card ending-card" aria-label={`路线 ${state.activeRunId} 阶段后果`}>
                   <div className="scene-topline">
-                    <span className="act-badge">{state.activeRunId === "A" ? "首次路线 A" : "改选路线 B"} · 阶段后果</span>
+                    <span className="act-badge">{state.activeRunId === "A" ? "首演" : "改选版"} · 阶段后果</span>
                     <span className={`generation-label ${activeAdaptation.kind}`}>
                       {activeAdaptation.kind === "model" ? "AI 实时排演" : "固定剧本排演"}
                     </span>
@@ -1770,7 +1825,7 @@ export default function CrashRoom() {
                             onClick={() => requestReload("A", 1)}
                           >
                             <Icon name="rewind" size={18} />
-                            从第 1 幕改选另一条路，同起点对照 A / B 两条过程 →
+                            从第 1 幕改选另一条路，同起点对照首演与改选版 →
                           </button>
                           <div className="ending-sub-actions">
                             <button
@@ -1799,7 +1854,7 @@ export default function CrashRoom() {
                             onClick={() => void room.resumeRun(otherRun.id)}
                           >
                             <Icon name="arrow" size={18} />
-                            回去走完 {otherRun.id} 线第 {otherRun.current.act} 幕，看完整 A / B 双轨对照 →
+                            回去走完{otherRun.id === "A" ? "首演" : "改选版"}第 {otherRun.current.act} 幕，看完整双轨对照 →
                           </button>
                           <div className="ending-sub-actions">
                             <button
@@ -1808,7 +1863,7 @@ export default function CrashRoom() {
                               disabled={busy}
                               onClick={() => setShowSkipPlanPicker((prev) => !prev)}
                             >
-                              {showSkipPlanPicker ? "收起单线生成" : `暂不补完 ${otherRun.id} 线，直接带走验证动作`}
+                              {showSkipPlanPicker ? "收起单线生成" : `暂不补完${otherRun.id === "A" ? "首演" : "改选版"}，直接带走验证动作`}
                             </button>
                           </div>
                         </>
@@ -1843,6 +1898,7 @@ export default function CrashRoom() {
               {busy && !frame && (
                 <PendingProgress
                   kind={room.pending === "reload" ? "reload" : room.pending === "plan" ? "plan" : "step"}
+                  onCancel={room.cancelPending}
                 />
               )}
             </div>
@@ -1854,22 +1910,13 @@ export default function CrashRoom() {
                 </div>
                 <div className="quiet-kanshan-body">
                   <span className="quiet-kanshan-badge">
-                    {state.activeRunId === "B" ? "改选路线 B" : "放映员 · 刘看山"}
+                    {state.activeRunId === "B" ? "改选版" : "放映员 · 刘看山"}
                   </span>
                   <p>{kanshanStatus}</p>
                 </div>
               </div>
               <SourcePanel search={room.sourceSearch} premises={state.premises} />
             </aside>
-          </div>
-        )}
-
-        {room.error && (
-          <div className="error-message" role="alert">
-            <p>{room.error}</p>
-            <button onClick={room.dismissError} aria-label="关闭提示">
-              <Icon name="close" size={16} />
-            </button>
           </div>
         )}
       </main>
@@ -1896,6 +1943,8 @@ export default function CrashRoom() {
           }}
         >
           <section
+            ref={libraryDialogRef}
+            tabIndex={-1}
             className="library-dialog"
             role="dialog"
             aria-modal="true"

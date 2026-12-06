@@ -6852,6 +6852,54 @@ main {
 .wm-dots span.done { color: #059669; }
 .wm-dots span.active { color: var(--brand); font-weight: 650; }
 .wm-note { font-size: 12px; color: var(--muted); }
+.wm-cancel-btn {
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wm-cancel-btn:hover { border-color: var(--brand); color: var(--brand); }
+
+.privacy-disclosure {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.error-message.top-pinned {
+  position: sticky;
+  top: 72px;
+  z-index: 40;
+  margin-bottom: 14px;
+  box-shadow: 0 8px 24px rgba(185, 28, 28, 0.12);
+}
+
+.custom-confirm-strip {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #f59e0b;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 12.5px;
+  line-height: 1.55;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.ccs-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 
 /* WeChat-friendly PNG long-press preview modal */
 .png-preview-backdrop {

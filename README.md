@@ -30,7 +30,7 @@ npm run dev
 | `ZHIHU_TIMEOUT_MS` | 可选 | 知乎检索超时，默认 10 秒 |
 | 模型请求时长 | 代码策略 | 见 `src/lib/model-policy.ts`；`LLM_TIMEOUT_MS` 不生效 |
 
-知乎凭据入口：[开发者个人中心](https://developer.zhihu.com/profile)。变量名由本项目定义，均不使用 `NEXT_PUBLIC_`。本地最新实测使用用户提供的火山 Plan 地址；当前公网健康仍标记知乎直答，不能用本地调用证明线上模型配置。未把工作台补贴标成已领取或已接入。知乎调用前核实免费余量，无法核实或余量不足时停止外部调用，诚实展示降级。服务商计数存在延迟，不能把该检查当作严格账单上限。
+知乎凭据入口：[开发者个人中心](https://developer.zhihu.com/profile)。变量名由本项目定义，均不使用 `NEXT_PUBLIC_`。当前公网与本地实测均使用用户配置的火山 Plan 地址（`/api/health` 返回 `capabilities.model: "configured_application_api"`），知乎官方检索负责拉取公开个人经历；未配置外部 `LLM_*` 时自动回退知乎直答免费额度。未把工作台补贴标成已领取或已接入。知乎调用前核实免费余量，无法核实或余量不足时停止外部调用，诚实展示降级。服务商计数存在延迟，不能把该检查当作严格账单上限。
 
 ## 验证
 

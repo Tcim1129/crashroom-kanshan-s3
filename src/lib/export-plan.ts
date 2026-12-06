@@ -151,7 +151,7 @@ export async function renderPlanPng(plan: ActionPlan): Promise<RenderedPlanImage
     y += 4;
     for (const run of plan.comparison) {
       drawText(
-        `${run.runId === "A" ? "首次路线 A" : "改选路线 B"}：${run.tradeoff}`,
+        `${run.runId === "A" ? "首演" : "改选版"}：${run.tradeoff}`,
         23,
         "#475569",
         38,
@@ -217,7 +217,7 @@ export function buildWeChatDiscussText(plan: ActionPlan): string {
   const lines = [
     `帮我参谋一下：我最近在纠结「${plan.decision}」`,
     ...plan.comparison.map((run) =>
-      `${run.runId === "A" ? "走路线 A 的代价" : "走路线 B 的代价"}：${run.tradeoff}`,
+      `${run.runId === "A" ? "首演的代价" : "改选版的代价"}：${run.tradeoff}`,
     ),
     `底线是：${plan.confirmedStopLoss}`,
     `我打算 48 小时内先花 ${plan.minimumAction.timeMinutes} 分钟（¥0）做件小事拿实证：${plan.minimumAction.text}`,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type {
   ActionPlan,
   Choice,
@@ -65,6 +65,45 @@ export const premiseStatusLabels: Record<PremiseStatus, string> = {
   unknown: "还没摸清",
 };
 
+const FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function useDialogFocusTrap(containerRef: RefObject<HTMLElement | null>, active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const node = containerRef.current;
+    if (!node) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const focusables = () => Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => el.offsetParent !== null);
+    const initial = focusables()[0] ?? node;
+    initial.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (!items.length) {
+        event.preventDefault();
+        node.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey) {
+        if (document.activeElement === first || !node.contains(document.activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !node.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    node.addEventListener("keydown", onKeyDown);
+    return () => {
+      node.removeEventListener("keydown", onKeyDown);
+      previous?.focus({ preventScroll: true });
+    };
+  }, [containerRef, active]);
+}
+
 const PHASE_STEPS: Record<"start" | "confirm" | "step" | "reload" | "plan", [string, string, string]> = {
   start: [
     "正在提炼关键词，去知乎找真实个人复盘…",
@@ -82,9 +121,9 @@ const PHASE_STEPS: Record<"start" | "confirm" | "step" | "reload" | "plan", [str
     "刘看山正在排演下一幕场景（通常 12–18 秒）…",
   ],
   reload: [
-    "正在完整保留首次路线 A…",
+    "正在完整保留首演记录…",
     "正在切回同起点分支，准备改选另一条路…",
-    "即将进入改选路线 B…",
+    "即将进入改选版…",
   ],
   plan: [
     "正在核对选中的未确认项与你的止损红线…",
@@ -97,10 +136,12 @@ export function PendingProgress({
   kind,
   note,
   inline = false,
+  onCancel,
 }: {
   kind: "start" | "confirm" | "step" | "reload" | "plan";
   note?: string;
   inline?: boolean;
+  onCancel?: () => void;
 }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -116,6 +157,11 @@ export function PendingProgress({
         <span className="film-spinner" />
         <strong className="wm-headline">{steps[stageIdx]}</strong>
         {elapsed >= 2 && <em className="wm-timer">已等待 {elapsed}s</em>}
+        {onCancel && (
+          <button type="button" className="wm-cancel-btn" onClick={onCancel}>
+            取消等待
+          </button>
+        )}
       </div>
       <div className="wm-dots" aria-hidden="true">
         {steps.map((label, idx) => (
@@ -262,13 +308,15 @@ export function CompactResourceBar({ state }: { state: Timeline }) {
           <i style={{ width: `${timePct}%` }} />
         </div>
       </div>
-      <div className="cr-item">
-        <span className="cr-label">本轮剩余预算</span>
-        <strong>{formatBudget(run.resources.budgetCny)}</strong>
-        <div className={`cr-bar budget`}>
-          <i style={{ width: `${original.budgetCny > 0 ? budgetPct : 100}%` }} />
+      {original.budgetCny > 0 && (
+        <div className="cr-item">
+          <span className="cr-label">本轮剩余预算（按需使用）</span>
+          <strong>{formatBudget(run.resources.budgetCny)}</strong>
+          <div className={`cr-bar budget`}>
+            <i style={{ width: `${budgetPct}%` }} />
+          </div>
         </div>
-      </div>
+      )}
       <div className="cr-status">
         <span className={`fallback-pill ${squeezed ? "squeezed" : bufferLevel === "收紧" ? "tight" : "safe"}`}>
           <Icon name={squeezed ? "pause" : "check"} size={13} />
@@ -287,6 +335,7 @@ export function PremiseReviewStage({
   headingRef,
   onConfirm,
   onBackToEdit,
+  onCancel,
 }: {
   state: Timeline;
   search: SearchResult | null;
@@ -294,6 +343,7 @@ export function PremiseReviewStage({
   headingRef?: RefObject<HTMLHeadingElement | null>;
   onConfirm: (declarations: PremiseDeclaration[]) => void;
   onBackToEdit: () => void;
+  onCancel?: () => void;
 }) {
   const premises = state.premises ?? [];
   const evidenceMap = new Map(state.zhihuEvidence.map((item) => [item.id, item]));
@@ -561,7 +611,7 @@ export function PremiseReviewStage({
           <Icon name="film" size={18} />
           {busy ? "正在排演第 1 幕，请稍候…" : hasZhihu ? "按这些条件开始彩排 →" : "不依赖来源，直接开始彩排 →"}
         </button>
-        {busy && <PendingProgress kind="confirm" inline />}
+        {busy && <PendingProgress kind="confirm" inline onCancel={onCancel} />}
         <small>
           提示：选「我确实这样 / 不是我情况」只代表你的自述，不等于现实已核实；标为「还没摸清」的项会进入最后的 48 小时补证清单。
         </small>
@@ -606,18 +656,18 @@ export function FirstActComparison({
       <div className="first-act-grid">
         {cards.map(({ id, run, text, hours, tradeoff, preview }) => (
           <article key={id} className={`first-act-route route-${id.toLowerCase()}`}>
-            <h3>{id === "A" ? "首次路线 A" : "改选路线 B"}</h3>
+            <h3>{id === "A" ? "首演" : "改选版"}</h3>
             {text && hours !== null ? (
               <dl>
                 <div><dt>做了什么</dt><dd>{text}</dd></div>
                 <div><dt>{preview ? "预计用时" : "本幕用时"}</dt><dd>{hours} 小时</dd></div>
                 <div><dt>暂时放下</dt><dd>{tradeoff || "本次行动未记录具体机会成本。"}</dd></div>
               </dl>
-            ) : <p>选完 B 线第一步，这里会显示这一幕的代价。</p>}
+            ) : <p>选完改选版第一步，这里会显示这一幕的代价。</p>}
             {preview && <small role="status">正在确认选择并生成下一幕…</small>}
             {run.current && state.activeRunId !== id && (
               <button type="button" className="text-button" disabled={busy} onClick={() => onResume(id)}>
-                继续 {id} 线第 {run.current.act} 幕
+                继续{id === "A" ? "首演" : "改选版"}第 {run.current.act} 幕
               </button>
             )}
           </article>
@@ -637,7 +687,7 @@ export function DualTrackMiniRail({ state }: { state: Timeline }) {
   return (
     <section className="dual-mini-rail" aria-label="A/B 双轨实时进度对照">
       <div className="rail-row track-a">
-        <span className="rail-label">首次路线 A</span>
+        <span className="rail-label">首演</span>
         <div className="rail-nodes">
           {[0, 1, 2].map((idx) => {
             const rec = a.history[idx];
@@ -654,7 +704,7 @@ export function DualTrackMiniRail({ state }: { state: Timeline }) {
         </span>
       </div>
       <div className="rail-row track-b">
-        <span className="rail-label rewind">改选路线 B</span>
+        <span className="rail-label rewind">改选版</span>
         <div className="rail-nodes">
           {[0, 1, 2].map((idx) => {
             const rec = b.history[idx];
@@ -933,7 +983,7 @@ export function DualTrackShowcase({
         </div>
         <div className="dual-delta-pill">
           {diff.bothCompleted ? "终局模拟估算差：" : `前 ${diff.comparableLength} 幕同长度估算差：`}
-          B 线{diff.timeDelta >= 0 ? "多留出" : "多预留"}{" "}
+          改选版{diff.timeDelta >= 0 ? "多留出" : "多预留"}{" "}
           <strong>{formatDuration(Math.abs(diff.timeDelta), uc.dailyHours)}</strong>
           {initBudget > 0 && (
             <>
@@ -946,15 +996,15 @@ export function DualTrackShowcase({
 
       {!diff.bothCompleted && (
         <div className="plan-warning" role="status">
-          首次路线 A 当前未走完三幕（仅完成 {a.history.length} 幕），下方仅对双方共同完成的第 1–{diff.comparableLength} 幕进行同长度估算对比，不补造未完成结局。
+          首演当前未走完三幕（仅完成 {a.history.length} 幕），下方仅对双方共同完成的第 1–{diff.comparableLength} 幕进行同长度估算对比，不补造未完成结局。
         </div>
       )}
 
       {/* Compact Outcome & Cost Tradeoff Cards */}
       <div className="versus-grid">
         {([
-          { run: a, dossier: aDossier, kind: "original" as const, tag: a.ending ? "首次路线 A" : "首次路线 A（未走完）", timePct: aTimePct, budgetPct: aBudgetPct, compTime: diff.aTimeAtComparable, compBudget: diff.aBudgetAtComparable },
-          { run: b, dossier: bDossier, kind: "alternate" as const, tag: "改选路线 B", timePct: bTimePct, budgetPct: bBudgetPct, compTime: diff.bTimeAtComparable, compBudget: diff.bBudgetAtComparable },
+          { run: a, dossier: aDossier, kind: "original" as const, tag: a.ending ? "首演" : "首演（未走完）", timePct: aTimePct, budgetPct: aBudgetPct, compTime: diff.aTimeAtComparable, compBudget: diff.aBudgetAtComparable },
+          { run: b, dossier: bDossier, kind: "alternate" as const, tag: "改选版", timePct: bTimePct, budgetPct: bBudgetPct, compTime: diff.bTimeAtComparable, compBudget: diff.bBudgetAtComparable },
         ]).map(({ run, dossier, kind, tag, timePct, budgetPct, compTime, compBudget }) => (
           <article key={run.id} className={`versus-card ${kind}`}>
             <div className="versus-card-head">
@@ -1058,19 +1108,19 @@ export function DualTrackShowcase({
                       disabled={busy}
                       onClick={() => onReload("A", (idx + 1) as 1 | 2)}
                     >
-                      替换 B 线 · 从这幕重选
+                      替换改选版 · 从这幕重选
                     </button>
                   )}
                 </div>
                 <div className="sync-pair">
                   <div className="sync-cell a">
-                    <span className="sync-cell-tag">首次路线 A</span>
+                    <span className="sync-cell-tag">首演</span>
                     {recA?.frame.eventTime && <small>时点：{recA.frame.eventTime}</small>}
                     {recA && <em className="sync-event-title">遭遇：{recA.frame.title}</em>}
                     {recA?.frame.discoveredSignal && (
                       <p className="sync-event-signal">{recA.frame.discoveredSignal}</p>
                     )}
-                    <b>选择：{recA ? recA.choice.text : "（A 线未走到本幕）"}</b>
+                    <b>选择：{recA ? recA.choice.text : "（首演未走到本幕）"}</b>
                     <small>
                       {recA
                         ? `本幕预留 ${Math.abs(recA.resourceDelta.timeHours)}h / ¥${Math.abs(recA.resourceDelta.budgetCny)} → 剩 ${formatDuration(recA.after.timeHours, uc.dailyHours)}${initBudget > 0 ? ` · ${formatBudget(recA.after.budgetCny)}` : ""}`
@@ -1083,13 +1133,13 @@ export function DualTrackShowcase({
                     </span>
                   </div>
                   <div className="sync-cell b">
-                    <span className="sync-cell-tag rewind">改选路线 B</span>
+                    <span className="sync-cell-tag rewind">改选版</span>
                     {recB?.frame.eventTime && <small>时点：{recB.frame.eventTime}</small>}
                     {recB && <em className="sync-event-title">遭遇：{recB.frame.title}</em>}
                     {recB?.frame.discoveredSignal && (
                       <p className="sync-event-signal">{recB.frame.discoveredSignal}</p>
                     )}
-                    <b>选择：{recB ? recB.choice.text : "（B 线未走到本幕）"}</b>
+                    <b>选择：{recB ? recB.choice.text : "（改选版未走到本幕）"}</b>
                     <small>
                       {recB
                         ? `本幕预留 ${Math.abs(recB.resourceDelta.timeHours)}h / ¥${Math.abs(recB.resourceDelta.budgetCny)} → 剩 ${formatDuration(recB.after.timeHours, uc.dailyHours)}${initBudget > 0 ? ` · ${formatBudget(recB.after.budgetCny)}` : ""}`
@@ -1145,7 +1195,7 @@ export function SingleEndingStats({ state, run }: { state: Timeline; run: Run })
       <div className="stat-pills">
         <span className="stat-pill code">馆藏 {dossier.archiveCode}</span>
         <span className="stat-pill">
-          估算剩 {formatDuration(run.resources.timeHours, daily)} · {formatBudget(run.resources.budgetCny)}
+          估算剩 {formatDuration(run.resources.timeHours, daily)}{state.userConstraints.budgetCny > 0 ? ` · ${formatBudget(run.resources.budgetCny)}` : ""}
         </span>
         <span className={`stat-pill ${dossier.fallbackSqueezed ? "warn" : "safe"}`}>
           {dossier.fallbackSqueezed ? "余量紧张" : dossier.bufferLevel === "收紧" ? "余量收紧" : "余量充裕"}
@@ -1193,6 +1243,8 @@ export function PlanCard({
 }) {
   const [exporting, setExporting] = useState(false);
   const [previewPng, setPreviewPng] = useState<RenderedPlanImage | null>(null);
+  const pngDialogRef = useRef<HTMLElement | null>(null);
+  useDialogFocusTrap(pngDialogRef, Boolean(previewPng));
   const [copiedMode, setCopiedMode] = useState<"wechat" | "full" | null>(null);
   const [calendarSaved, setCalendarSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1295,7 +1347,7 @@ export function PlanCard({
     }
   }
 
-  const switchablePremises = (premises ?? []).filter((p) => p.userStatus === "unknown");
+  const switchablePremises = (premises ?? []).filter((p) => p.userStatus !== "not_applicable");
   const showSwitcher = Boolean(onSwitchPremise && switchablePremises.length > 1);
   const matchedPremise = plan.targetPremiseId ? premises?.find((p) => p.id === plan.targetPremiseId) : undefined;
   const targetPrefix = matchedPremise?.userStatus === "applies"
@@ -1471,6 +1523,8 @@ export function PlanCard({
           onClick={() => setPreviewPng(null)}
         >
           <section
+            ref={pngDialogRef}
+            tabIndex={-1}
             className="png-preview-dialog"
             role="dialog"
             aria-modal="true"
@@ -1528,9 +1582,13 @@ export function ConditionsInspectorModal({
 }) {
   const uc = state.userConstraints;
   const opts = state.decisionOptions;
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useDialogFocusTrap(dialogRef, true);
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         className="library-dialog inspector-dialog"
         role="dialog"
         aria-modal="true"

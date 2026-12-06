@@ -123,8 +123,8 @@ describe("产品审查回归：真实条件、行动与后果", () => {
     };
     const wechat = buildWeChatDiscussText(samplePlan);
     expect(wechat).toContain("帮我参谋一下");
-    expect(wechat).toContain("走路线 A 的代价");
-    expect(wechat).toContain("走路线 B 的代价");
+    expect(wechat).toContain("首演的代价");
+    expect(wechat).toContain("改选版的代价");
     expect(wechat).toContain("20 分钟");
     const ics = buildCalendarIcs(samplePlan, new Date(2026, 11, 6, 14, 0, 0));
     expect(ics).toContain("BEGIN:VCALENDAR");
